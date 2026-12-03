@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Overview (mock 01)</title>
+<!-- Mock 01: the shell and the overview page (unit S1). All data is synthetic. -->
+<style>
+:root{
+  --bg:#0d1117;--panel:#151b23;--panel2:#1b2230;--line:#262f3d;--text:#e6edf3;--muted:#8b97a8;--faint:#5c6878;
+  --ok:#3fb950;--warn:#d29922;--bad:#f85149;--info:#58a6ff;--pub:#c084fc;
+  --ok-bg:rgba(63,185,80,.12);--warn-bg:rgba(210,153,34,.14);--bad-bg:rgba(248,81,73,.13);--info-bg:rgba(88,166,255,.12);--pub-bg:rgba(192,132,252,.14);
+  --r:14px;--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"Cascadia Code",Consolas,monospace;
+}
+:root[data-theme=light]{
+  --bg:#f5f7fa;--panel:#fff;--panel2:#f0f3f7;--line:#e1e6ee;--text:#1b2330;--muted:#5d6b7e;--faint:#9aa6b6;
+  --ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--info:#0969da;--pub:#8250df;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font)}
+a{color:inherit;text-decoration:none}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+/* sidebar */
+.side{position:sticky;top:0;height:100vh;padding:18px 12px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font-weight:650;font-size:15px}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#58a6ff,#c084fc);display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;color:var(--muted)}
+.nav a:hover{background:var(--panel2);color:var(--text)}
+.nav a.on{background:var(--info-bg);color:var(--text)}
+.nav .ic{width:18px;text-align:center}
+.nav .n{margin-left:auto;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--warn-bg);color:var(--warn)}
+.side .foot{margin-top:auto;padding:10px;color:var(--faint);font-size:12px}
+/* main */
+main{padding:22px 28px 90px;max-width:1280px;width:100%}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.top h1{font-size:22px;margin:0;font-weight:650}
+.host{color:var(--muted);font-family:var(--mono);font-size:12.5px;padding:3px 9px;border:1px solid var(--line);border-radius:99px}
+.spacer{flex:1}
+.fresh{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:9px;padding:7px 12px;font:inherit;cursor:pointer}
+.btn:hover{background:var(--panel2)}
+.ro{font-size:11px;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:2px 7px}
+/* status banner */
+.banner{display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:var(--r);background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);margin-bottom:18px}
+.banner b{font-size:15px}
+.banner .sub{color:var(--muted);font-size:13px}
+.big{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--warn);color:#111;font-weight:800;font-size:18px;flex:none}
+/* cards */
+.grid{display:grid;gap:14px}
+.health{grid-template-columns:repeat(6,1fr);margin-bottom:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.v{font-size:24px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
+.v small{font-size:13px;color:var(--muted);font-weight:500}
+.bar{height:6px;border-radius:9px;background:var(--panel2);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:9px;background:var(--ok)}
+.bar i.w{background:var(--warn)}
+.spark{margin-top:8px;height:28px;width:100%}
+.spark path{fill:none;stroke:var(--info);stroke-width:1.6}
+.spark .area{fill:var(--info-bg);stroke:none}
+.note{color:var(--muted);font-size:12px;margin-top:6px}
+.areas{grid-template-columns:repeat(3,1fr)}
+.area-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.area-h h2{font-size:15px;margin:0;font-weight:620}
+.area-h .more{margin-left:auto;color:var(--info);font-size:12.5px}
+.pill{font-size:11.5px;padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap}
+.p-ok{background:var(--ok-bg);color:var(--ok)}.p-warn{background:var(--warn-bg);color:var(--warn)}.p-bad{background:var(--bad-bg);color:var(--bad)}.p-pub{background:var(--pub-bg);color:var(--pub)}.p-info{background:var(--info-bg);color:var(--info)}.p-mute{background:var(--panel2);color:var(--muted)}
+.rows{display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .nm{font-weight:550}
+.row .meta{color:var(--muted);font-size:12px;font-family:var(--mono)}
+.row .r{margin-left:auto;display:flex;gap:6px;align-items:center}
+.s{width:9px;height:9px;border-radius:50%;flex:none}
+.s.ok{background:var(--ok)}.s.warn{background:var(--warn)}.s.bad{background:var(--bad)}.s.mute{background:var(--faint)}
+.counts{display:flex;gap:16px;margin-bottom:8px;color:var(--muted);font-size:12.5px}
+.counts b{color:var(--text);font-size:16px;margin-right:4px}
+.span2{grid-column:span 2}
+.attn .row{align-items:flex-start}
+.attn .why{color:var(--muted);font-size:12.5px}
+/* phone */
+.tabs{display:none}
+@media (max-width:1100px){.health{grid-template-columns:repeat(3,1fr)}.areas{grid-template-columns:1fr 1fr}}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  .side{display:none}
+  main{padding:14px 14px 96px}
+  .top h1{font-size:19px}
+  .health{grid-template-columns:1fr 1fr;gap:10px}
+  .areas{grid-template-columns:1fr}
+  .span2{grid-column:auto}
+  .v{font-size:20px}
+  .tabs{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--panel);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;z-index:5}
+  .tabs a{display:flex;flex-direction:column;align-items:center;font-size:10.5px;color:var(--muted);gap:2px;padding:4px 6px;border-radius:8px}
+  .tabs a.on{color:var(--info)}
+  .tabs .ic{font-size:17px}
+  .hide-s{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="logo">SD</span>SmartDevOps</div>
+    <nav class="nav">
+      <a class="on" href="#"><span class="ic">◉</span>Overview</a>
+      <a href="#"><span class="ic">⚙</span>Services<span class="n">1</span></a>
+      <a href="#"><span class="ic">▤</span>Databases</a>
+      <a href="#"><span class="ic">▣</span>Apps</a>
+      <a href="#"><span class="ic">⇄</span>Network<span class="n">4</span></a>
+      <a href="#"><span class="ic">≡</span>Logs</a>
+    </nav>
+    <div class="foot">Read-only · v0 mock<br>Synthetic data</div>
+  </aside>
+
+  <main>
+    <div class="top">
+      <h1>Overview</h1>
+      <span class="host">pi-home · Debian 13 · arm64</span>
+      <span class="spacer"></span>
+      <span class="fresh"><span class="dot"></span>Snapshot 2 min ago</span>
+      <button class="btn" data-act="refresh">↻ Refresh</button>
+      <button class="btn" data-act="theme" title="Light or dark">◐</button>
+    </div>
+
+    <div class="banner">
+      <div class="big">!</div>
+      <div><b>Healthy, 5 things need a look</b><div class="sub">1 failed timer · 3 services listen on every interface · 1 public route you have not reviewed</div></div>
+    </div>
+
+    <!-- Pi health (US1) -->
+    <section class="grid health">
+      <div class="card"><div class="k">Uptime</div><div class="v">6<small> d </small>18<small> h</small></div><div class="note">Last boot 26 Nov, 14:09</div></div>
+      <div class="card"><div class="k">CPU</div><div class="v">7<small> %</small></div>
+        <svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none"><path class="area" d="M0 22 L10 20 L20 23 L30 18 L40 21 L50 12 L60 20 L70 19 L80 22 L90 17 L100 21 L100 28 L0 28Z"/><path d="M0 22 L10 20 L20 23 L30 18 L40 21 L50 12 L60 20 L70 19 L80 22 L90 17 L100 21"/></svg>
+        <div class="note">Load 0.14 · 0.19 · 0.18</div></div>
+      <div class="card"><div class="k">Memory</div><div class="v">2.1<small> / 3.8 GB</small></div><div class="bar"><i style="width:55%"></i></div><div class="note">Swap (zram) 12 %</div></div>
+      <div class="card"><div class="k">SD card</div><div class="v">49<small> %</small></div><div class="bar"><i style="width:49%"></i></div><div class="note">14 GB free · +0.3 GB in 7 d</div></div>
+      <div class="card"><div class="k">Temperature</div><div class="v">52<small> °C</small></div>
+        <svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none"><path class="area" d="M0 16 L12 15 L25 14 L37 16 L50 13 L62 12 L75 14 L87 13 L100 14 L100 28 L0 28Z"/><path d="M0 16 L12 15 L25 14 L37 16 L50 13 L62 12 L75 14 L87 13 L100 14"/></svg>
+        <div class="note">No throttling</div></div>
+      <div class="card"><div class="k">Last backup</div><div class="v">03:30</div><div class="note">2 of 2 jobs OK · stick 2 % used</div></div>
+    </section>
+
+    <section class="grid areas">
+      <!-- Needs a look -->
+      <div class="card attn span2">
+        <div class="area-h"><h2>Needs a look</h2><span class="pill p-warn">5</span></div>
+        <div class="rows">
+          <div class="row"><span class="s bad"></span><div><div class="nm">collector.timer failed at 07:40</div><div class="why">Exit code 1 · 2 failures in 24 h · last success 07:30</div></div><span class="r"><span class="pill p-bad">Service</span></span></div>
+          <div class="row"><span class="s warn"></span><div><div class="nm">Database server process listens on every interface</div><div class="why">A Python process · reachable from the whole LAN · no app on the board owns it</div></div><span class="r"><span class="pill p-warn">Network</span></span></div>
+          <div class="row"><span class="s warn"></span><div><div class="nm">Remote desktop listens on every interface</div><div class="why">RDP and VNC · reachable from the whole LAN</div></div><span class="r"><span class="pill p-warn">Network</span></span></div>
+          <div class="row"><span class="s warn"></span><div><div class="nm">File sharing listens on every interface</div><div class="why">Samba · reachable from the whole LAN</div></div><span class="r"><span class="pill p-warn">Network</span></span></div>
+          <div class="row"><span class="s warn"></span><div><div class="nm">Cloudflare Tunnel routes are not known</div><div class="why">Configured by token; routes live in the Cloudflare dashboard</div></div><span class="r"><span class="pill p-pub">Public</span></span></div>
+        </div>
+      </div>
+
+      <!-- Exposure -->
+      <div class="card">
+        <div class="area-h"><h2>Exposure</h2><a class="more" href="#">Network ›</a></div>
+        <div class="counts"><span><b>4</b>public</span><span><b>2</b>tailnet</span><span><b>6</b>LAN-wide</span></div>
+        <div class="rows">
+          <div class="row"><span class="nm">Heat pump API</span><span class="r"><span class="pill p-pub">Funnel</span></span></div>
+          <div class="row"><span class="nm">Grades dashboard</span><span class="r"><span class="pill p-pub">Funnel</span></span></div>
+          <div class="row"><span class="nm">Mimika</span><span class="r"><span class="pill p-pub">Funnel</span></span></div>
+          <div class="row"><span class="nm">Cloudflare Tunnel</span><span class="r"><span class="pill p-pub">Public ?</span></span></div>
+          <div class="row"><span class="nm">DMCockpit</span><span class="r"><span class="pill p-info">Tailnet</span></span></div>
+        </div>
+      </div>
+
+      <!-- Services -->
+      <div class="card">
+        <div class="area-h"><h2>Services</h2><a class="more" href="#">All ›</a></div>
+        <div class="counts"><span><b>12</b>running</span><span><b>1</b>failed</span><span><b>0</b>restarts 24 h</span></div>
+        <div class="rows">
+          <div class="row"><span class="s ok"></span><span class="nm">heatpump-api</span><span class="r meta hide-s">6 d 18 h</span></div>
+          <div class="row"><span class="s ok"></span><span class="nm">ebusd</span><span class="r meta hide-s">6 d 18 h</span></div>
+          <div class="row"><span class="s ok"></span><span class="nm">tapo-door</span><span class="r meta hide-s">2 d 04 h</span></div>
+          <div class="row"><span class="s bad"></span><span class="nm">collector.timer</span><span class="r"><span class="pill p-bad">failed</span></span></div>
+        </div>
+      </div>
+
+      <!-- Apps -->
+      <div class="card">
+        <div class="area-h"><h2>Apps</h2><a class="more" href="#">All ›</a></div>
+        <div class="rows">
+          <div class="row"><span class="s ok"></span><div><div class="nm">DMCockpit</div><div class="meta">a1b2c3d · deployed 2 h ago</div></div><span class="r"><span class="pill p-ok">health OK</span></span></div>
+          <div class="row"><span class="s ok"></span><div><div class="nm">Heat pump</div><div class="meta">v1.14.2 · deployed 3 d ago</div></div><span class="r"><span class="pill p-ok">health OK</span></span></div>
+          <div class="row"><span class="s ok"></span><div><div class="nm">Grades dashboard</div><div class="meta">9f8e7d6 · deployed 12 d ago</div></div><span class="r"><span class="pill p-ok">health OK</span></span></div>
+          <div class="row"><span class="s warn"></span><div><div class="nm">Mimika</div><div class="meta">4c5d6e7 · deployed 41 d ago</div></div><span class="r"><span class="pill p-warn">slow 2.1 s</span></span></div>
+        </div>
+      </div>
+
+      <!-- Databases -->
+      <div class="card">
+        <div class="area-h"><h2>Databases</h2><a class="more" href="#">All ›</a></div>
+        <div class="rows">
+          <div class="row"><span class="s ok"></span><div><div class="nm">heatpump_stats</div><div class="meta">52.3 MB · +0.4 MB/d</div></div><span class="r"><span class="pill p-ok">backup 03:30</span></span></div>
+          <div class="row"><span class="s ok"></span><div><div class="nm">dmcockpit</div><div class="meta">0.4 MB · schema 31</div></div><span class="r"><span class="pill p-ok">backup 03:00</span></span></div>
+          <div class="row"><span class="s ok"></span><div><div class="nm">grades</div><div class="meta">0.1 MB</div></div><span class="r"><span class="pill p-mute">no backup</span></span></div>
+          <div class="row"><span class="s ok"></span><div><div class="nm">mimika</div><div class="meta">0.1 MB</div></div><span class="r"><span class="pill p-mute">no backup</span></span></div>
+        </div>
+      </div>
+
+      <!-- Logs -->
+      <div class="card">
+        <div class="area-h"><h2>Latest errors</h2><a class="more" href="#">Logs ›</a></div>
+        <div class="rows">
+          <div class="row"><span class="s bad"></span><div><div class="nm">collector</div><div class="meta">07:40 · ebusd read timeout (x3)</div></div></div>
+          <div class="row"><span class="s warn"></span><div><div class="nm">heatpump-api</div><div class="meta">06:12 · upstream slow 4.8 s</div></div></div>
+          <div class="row"><span class="s mute"></span><div><div class="nm">tailscaled</div><div class="meta">yesterday · 1 warning</div></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabs">
+  <a class="on" href="#"><span class="ic">◉</span>Overview</a>
+  <a href="#"><span class="ic">⚙</span>Services</a>
+  <a href="#"><span class="ic">▣</span>Apps</a>
+  <a href="#"><span class="ic">⇄</span>Network</a>
+  <a href="#"><span class="ic">⋯</span>More</a>
+</nav>
+
+<script type="module">
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'theme') {
+    const r = document.documentElement;
+    r.dataset.theme = r.dataset.theme === 'light' ? '' : 'light';
+  }
+});
+</script>
+</body>
+</html>

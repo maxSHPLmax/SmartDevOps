@@ -1,6 +1,6 @@
 # SmartDevOps: Inception
 
-Phase: **Inception**. Started 3 December 2026. Status: **draft 0.1, gate 1 not yet passed**. Nothing here is built. Everything marked *proposed* needs the owner's decision.
+Phase: **Inception**. Started 3 December 2026. Status: **approved, gate 1 passed on 3 December 2026 (D10)**. Nothing here is built. Everything marked *proposed* needs the owner's decision.
 
 No secrets, real host names, IP addresses or other real host data belong in this file.
 
@@ -20,13 +20,13 @@ One page, opened from the PC or the phone, that shows what runs on the Raspberry
 
 ## 2. Decisions so far
 
-D1 to D9 in `decisions.md` (3 December 2026).
+D1 to D17 in `decisions.md` (3 December 2026).
 
 ## 3. Current state
 
 The repository is empty apart from these documents. The Pi already runs DMCockpit (`/opt/dmcockpit`, systemd, backups to an external drive, reached over Tailscale), so it is the first app SmartDevOps will show.
 
-## 4. Assumptions (proposed, to confirm)
+## 4. Assumptions (confirmed, D10)
 
 | ID | Assumption |
 |---|---|
@@ -38,7 +38,7 @@ The repository is empty apart from these documents. The Pi already runs DMCockpi
 | A6 | Values that could be secret (environment variables, unit `Environment=` lines, connection strings) are masked before they are stored. |
 | A7 | The page works on a phone screen as well as on the PC. |
 
-## 5. Questions (open)
+## 5. Questions (answered, D11 to D17)
 
 | ID | Question |
 |---|---|
@@ -50,7 +50,7 @@ The repository is empty apart from these documents. The Pi already runs DMCockpi
 | Q6 | **History:** is the current state enough, or do you want trends (disk, memory, restarts) over days? |
 | Q7 | **Alerts:** a Telegram notice when something is down (counts only, like DMCockpit), now or later? |
 
-### 5.1 Proposed answers (3 December 2026, not yet confirmed)
+### 5.1 Answers (3 December 2026, approved as D11 to D17)
 
 Read first from the owner's repositories, then checked against a read-only inventory of the Pi that the owner ran the same day (running services, timers, listening sockets, Tailscale serve and funnel status, disks, database files). Host names, addresses, ports, users and paths are left out on purpose: this repository is public.
 
@@ -116,4 +116,4 @@ Mock order: the shell and the overview page first, then one page per area.
 
 | Gate | State |
 |---|---|
-| Gate 1: Inception approved | Open |
+| Gate 1: Inception approved | Passed 3 December 2026 (D10) |

@@ -13,3 +13,11 @@ One row per decision or delivered unit, appended at the end. IDs are never reuse
 | D7 | 3 Dec 2026 | Stack as DMCockpit: Python 3.11+ standard library, SQLite with numbered migrations, plain JavaScript with strict CSP, `unittest` with synthetic fixtures, systemd install on the Pi. |
 | D8 | 3 Dec 2026 | The decision log is its own file (this one) and splits every 100 rows, so a session never has to search one very large file. |
 | D9 | 3 Dec 2026 | The DMCockpit runner and board are ported later as unit OPS-1. Until then the owner merges and pushes. |
+| D10 | 3 Dec 2026 | Gate 1 passed: Inception approved by the owner. Assumptions A1 to A7 in `inception.md` are confirmed as written. |
+| D11 | 3 Dec 2026 | Databases: SQLite only on the Pi (PostgreSQL removed by the owner). Per database the board shows size, growth, tables with row counts, schema version, integrity check, and last backup with its target. Files are opened read-only; rows are never read. |
+| D12 | 3 Dec 2026 | Tunnels: Tailscale serve and funnel entries and the Cloudflare Tunnel. Every entry is marked public or private, with its target and whether the target answers. Public entries are highlighted. |
+| D13 | 3 Dec 2026 | Connections: both listening sockets with their scope (localhost, tailnet, every interface; anything beyond localhost and tailnet is flagged) and established connections, and a declared list of outside dependencies per app whose health is taken from the apps' own records. The board never calls an outside service. |
+| D14 | 3 Dec 2026 | No Docker support (not installed). Revisit only through a read-only socket proxy. |
+| D15 | 3 Dec 2026 | Apps: every app service, timer and cron job of the owner's apps, plus host services (Tailscale, Cloudflare Tunnel, Samba, remote desktop, SSH, mail, NFS). Per app: state and since when, restarts, deployed commit or tag, last deploy, URL and exposure, health check. Apps not deployed (GymTracker) are left off until they are. |
+| D16 | 3 Dec 2026 | History: current state plus trends of disk, memory, CPU temperature, restarts per service and database size, sampled every 5 minutes and kept 30 days, written to the backup stick rather than the SD card where possible. |
+| D17 | 3 Dec 2026 | Alerts: not in the first release; considered after S1 to S6. |

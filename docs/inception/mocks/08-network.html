@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Network (mock 08)</title>
+<!-- Mock 08: the Network page (S5, D12, D13) in the look of D30: every way into the Pi (Funnel, Cloudflare
+     Tunnel, tailnet serve entries, ports open on the LAN), established connections per app, and the
+     outside services each app uses. One unit (owner's choice). All data is synthetic. -->
+<style>
+:root{
+  --bg:#eaecef;--surface:#fff;--ink:#1b1f24;--muted:#56606c;--line:#d3d8de;--line2:#b4bcc6;--soft:#f1f3f5;
+  --accent:#1c5ec7;--accent-soft:#e3ebf9;--warn:#855000;--warn-soft:#fbeed2;--bad:#b42318;--bad-soft:#fbe4e1;--ok:#1a7a35;--ok-soft:#e2f2e6;
+  --pub:#6f2fc4;--pub-soft:#e8e6f6;--on-accent:#fff;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  --r-card:6px;--r-chip:3px;--fs:13px;--fs-sm:11.5px;
+}
+:root[data-theme=dark]{
+  --bg:#15171b;--surface:#1e2126;--ink:#e3e6ea;--muted:#98a1ad;--line:#30353c;--line2:#454c55;--soft:#262a30;
+  --accent:#6ea4ff;--accent-soft:#1c2d4d;--warn:#e5b04f;--warn-soft:#35290f;--bad:#ff8f84;--bad-soft:#3b1f1c;--ok:#5fd08a;--ok-soft:#14301f;
+  --pub:#b48cf0;--pub-soft:#25223f;--on-accent:#07162f;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#c9ced5;font:var(--fs)/1.35 var(--font);color:var(--ink)}
+:root[data-theme=dark] body{background:#0b0c0e}
+/* mock controls (not part of the design) */
+.mockbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#111;color:#ddd;font-size:12.5px}
+.mockbar b{color:#fff}.mockbar button{background:#333;color:#eee;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}
+.mockbar button.on{background:#fff;color:#111}
+.frame{margin:16px auto;background:var(--bg);border:1px solid var(--line2);overflow:hidden}
+.frame.wide{width:1280px;height:820px}.frame.phone{width:390px;height:780px;border-radius:18px}
+/* app */
+.app{display:grid;grid-template-columns:80px 1fr;grid-template-rows:44px 1fr;height:100%}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line2)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.logo i{width:24px;height:24px;border-radius:4px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.host{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-chip);padding:1px 6px}
+.sp{flex:1}
+.fresh{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.btn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ico{width:28px;padding:4px 0;text-align:center}
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 0}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;color:var(--muted);font-size:11px;text-decoration:none;border-left:2px solid transparent}
+.rail a span{font-size:16px;line-height:1}
+.rail a.on{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft)}
+.rail .n{font-size:10px;background:var(--warn-soft);color:var(--warn);border-radius:3px;padding:0 4px}
+main{overflow:auto;padding:0 18px 40px}
+.crumb{color:var(--muted);font-size:12px;margin:12px 0 2px}
+.head{display:flex;align-items:flex-end;gap:12px;margin-bottom:10px}
+h1{font-size:18px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px}
+.kpi .k{color:var(--muted);font-size:11.5px}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .v.bad{color:var(--bad)}.kpi .v.warn{color:var(--warn)}
+.kpi .s{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.views{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.vbtn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 9px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.vbtn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.vbtn b{margin-left:5px;font-weight:600;color:var(--muted)}
+.tabs{display:flex;gap:4px;padding-left:8px;position:relative;z-index:1}
+.tabs a{display:flex;align-items:center;gap:6px;padding:6px 14px;color:var(--muted);text-decoration:none;cursor:pointer;white-space:nowrap;
+  border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;background:var(--soft);margin-bottom:-1px}
+.tabs a.on{color:var(--ink);font-weight:600;background:var(--surface);border-color:var(--line2);padding-bottom:7px}
+.tabs a em{font-style:normal;font-size:11.5px;color:var(--muted);font-weight:400}
+.tabs a em.w{color:var(--warn);font-weight:600}
+.tabs a .ex{color:var(--warn);font-weight:700}
+.tabbody{background:var(--surface);border:1px solid var(--line2);border-radius:0 var(--r-card) var(--r-card) var(--r-card);padding:0}
+.tbar{display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.tbar .sp{flex:1}
+.colsel{position:relative}
+.colmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line2);border-radius:4px;padding:6px 0;min-width:190px;z-index:5;display:none}
+.colmenu.on{display:block}
+.colmenu label{display:flex;gap:8px;align-items:center;padding:3px 12px;color:var(--ink);font-size:12.5px;cursor:pointer}
+.colmenu label:hover{background:var(--soft)}
+.colmenu .sep{border-top:1px solid var(--line);margin:5px 0}
+.colmenu .reset{padding:3px 12px;color:var(--accent);font-size:12px;cursor:pointer}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;align-items:start;padding:0 12px 12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.filters{display:flex;gap:6px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chip{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:var(--r-chip);padding:2px 8px;font:inherit;font-size:12px;cursor:pointer}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chip b{margin-left:4px}
+.search{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 8px;font:inherit;font-size:12.5px;width:180px;margin-left:auto}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:relative;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line2);border-top:1px solid var(--line);border-right:1px solid var(--line);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+th:last-child{border-right:0}
+th .grip{position:absolute;right:-1px;top:0;bottom:0;width:7px;cursor:col-resize}
+th .grip:hover,th .grip.drag{background:var(--accent);opacity:.5}
+th[draggable]{cursor:grab}
+th.over{box-shadow:inset 2px 0 0 var(--accent)}
+.tablebox{border:1px solid var(--line);border-radius:4px;overflow:hidden}
+td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}
+tr.sel td{background:var(--accent-soft)!important;box-shadow:inset 0 0 0 0 var(--accent)}
+tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+.dim{color:var(--muted)}
+.st{display:inline-flex;align-items:center;gap:5px}
+.st i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.st.bad i{background:var(--bad)}.st.warn i{background:var(--warn)}.st.mute i{background:var(--line2)}
+.tag{font-size:11px;border-radius:var(--r-chip);padding:0 5px;border:1px solid transparent;font-family:var(--mono);margin-right:3px}
+.t-loc{background:var(--soft);border-color:var(--line);color:var(--muted)}
+.t-tail{background:var(--accent-soft);color:var(--accent)}
+.t-lan{background:var(--warn-soft);color:var(--warn)}
+.t-pub{background:var(--pub-soft);color:var(--pub)}
+.badge{font-size:11px;border-radius:3px;padding:0 5px;font-weight:600}
+.b-warn{background:var(--warn-soft);color:var(--warn)}.b-bad{background:var(--bad-soft);color:var(--bad)}.b-own{background:var(--accent-soft);color:var(--accent)}.b-sys{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.foot{display:flex;gap:10px;align-items:center;padding:6px 12px;color:var(--muted);font-size:11.5px}
+.kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:5px 8px;padding:10px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}
+.note{color:var(--muted);font-size:11.5px;padding:0 12px 10px}
+.mlist{display:none}
+/* phone */
+.phone .app{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 52px}
+.phone .fresh{font-size:0}.phone .fresh .dot{font-size:12px}
+.phone .rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:0}
+.phone .rail a{border-left:0;border-top:2px solid transparent;flex:1}
+.phone .rail a.on{border-top-color:var(--accent)}
+.phone .rail .hide-p,.phone .hide-p{display:none}
+.phone main{padding:0 10px 20px}
+.phone .kpis{grid-template-columns:1fr 1fr}
+.phone .kpi:last-child{display:none}
+.phone .layout{grid-template-columns:minmax(0,1fr)}
+.phone .tabs{overflow-x:auto;padding-left:0}
+.phone .layout{padding:0 0 8px}.phone .tablebox{border:0}
+.phone .colsel{display:none}
+.phone .search{width:100%;margin-left:0}
+.phone table{display:none}.phone .mlist{display:block}
+.phone .host{display:none}
+.mrow{padding:8px 12px;border-bottom:1px solid var(--line)}
+.mrow .l1{display:flex;align-items:center;gap:6px;font-weight:600}
+.mrow .l1 .r{margin-left:auto}
+.mrow .l2{color:var(--muted);font-size:12px;margin:2px 0 4px}
+.view{display:none}.view.on{display:block}
+.layout2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px;padding:0 12px 12px;align-items:start}
+.tablist{border:1px solid var(--line);border-radius:4px;padding:4px 0}
+.tl-h{padding:5px 10px;font-size:11.5px;color:var(--muted);font-weight:600}
+.tl{display:flex;justify-content:space-between;padding:4px 10px;font-family:var(--mono);font-size:12px;cursor:pointer;color:var(--ink)}
+.tl:hover{background:var(--soft)}.tl.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.ph2{padding:0 0 6px}
+details.sql{margin-top:10px;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+details.sql summary{cursor:pointer;color:var(--muted);font-size:12px}
+details.sql pre{font-family:var(--mono);font-size:12px;margin:8px 0 2px;white-space:pre-wrap}
+.phone .layout2{grid-template-columns:1fr;padding:0 0 8px}
+.phone .layout2 table{display:table}
+
+table.mini td{border-bottom:1px solid var(--line);padding:3px 0}
+table.mini td.num{text-align:right}
+
+.chk{display:inline-flex;align-items:center;gap:5px}
+.units{padding:4px 12px 10px;font-size:12.5px}
+.units div{display:flex;gap:6px;align-items:center;padding:2px 0}
+.units .r{margin-left:auto;color:var(--muted);font-size:11.5px}
+.tl2{padding:4px 12px 12px;font-size:12.5px}
+.tl2 div{display:grid;grid-template-columns:120px 130px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.phone .tl2 div{grid-template-columns:1fr;gap:0}
+</style>
+<style>
+.t-cf{background:var(--pub-soft);color:var(--pub)}
+.new{font-size:10.5px;font-weight:700;color:var(--bad);background:var(--bad-soft);border-radius:3px;padding:0 4px;margin-left:4px}
+.bar{display:flex;height:8px;border-radius:3px;overflow:hidden;background:var(--soft);min-width:90px}
+.bar i{display:block;height:100%}
+.bar .b1{background:var(--line2)}.bar .b2{background:var(--accent)}.bar .b3{background:var(--warn)}.bar .b4{background:var(--pub)}
+.legend{display:flex;gap:12px;font-size:11.5px;color:var(--muted);padding:0 12px 8px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:var(--c)}
+.alert{margin:0 12px 10px;padding:7px 10px;border-radius:4px;background:var(--bad-soft);color:var(--bad);font-size:12.5px}
+.alert b{font-weight:700}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <b>Mock 08 · Network (S5)</b>
+  <span>Screen <button data-size="wide" class="on">Wide 1280</button> <button data-size="phone">Phone 390</button></span>
+  <span>Theme <button data-th="light" class="on">Light</button> <button data-th="dark">Dark</button></span>
+  <span>Tabs and rows are clickable. Synthetic data.</span>
+</div>
+
+<div class="frame wide" id="frame">
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>SD</i>SmartDevOps</div>
+    <span class="host">pi-demo · Debian 13 · arm64</span>
+    <span class="sp"></span>
+    <span class="fresh"><span class="dot"></span>Snapshot 4 min ago</span>
+    <button class="btn">↻ Refresh</button>
+    <button class="btn ico" title="Theme">◐</button>
+  </header>
+  <nav class="rail">
+    <a href="#"><span>▦</span>Overview</a>
+    <a href="#"><span>⚙</span>Services</a>
+    <a href="#"><span>⛁</span>Databases</a>
+    <a href="#"><span>▣</span>Apps</a>
+    <a href="#" class="on"><span>⇄</span>Network<span class="n">1</span></a>
+    <a href="#" class="hide-p"><span>⌂</span>Host</a>
+    <a href="#" class="hide-p"><span>≣</span>Logs</a>
+  </nav>
+  <main>
+    <div class="crumb">pi-demo · Network</div>
+    <div class="head"><h1>Network</h1><span class="sub hide-p">every way into the Pi, who is connected, and which outside services the apps use</span></div>
+    <section class="kpis">
+      <div class="kpi"><div class="k">Public entries</div><div class="v bad">4</div><div class="s">3 funnel, 1 Cloudflare · 1 new</div></div>
+      <div class="kpi"><div class="k">Tailnet entries</div><div class="v">3</div><div class="s">serve, tailnet only</div></div>
+      <div class="kpi"><div class="k">Open on the LAN</div><div class="v warn">5</div><div class="s">ssh, smbd, nfs, ebusd, app-two</div></div>
+      <div class="kpi"><div class="k">Connections</div><div class="v">38</div><div class="s">12 to the internet</div></div>
+      <div class="kpi"><div class="k">Outside services</div><div class="v">5</div><div class="s">4 seen, 1 not seen in 24 h</div></div>
+    </section>
+    <div class="views">
+      <button class="vbtn on">All<b>12</b></button><button class="vbtn">Public<b>4</b></button><button class="vbtn">LAN<b>5</b></button><button class="vbtn">Problems<b>2</b></button>
+    </div>
+    <div class="tabs">
+      <a data-tab="ep" class="on">Entry points<em class="w">12</em></a>
+      <a data-tab="cx">Connections<em>38</em></a>
+      <a data-tab="os">Outside services<em>5</em></a>
+    </div>
+    <div class="tabbody">
+
+    <!-- Entry points -->
+    <div class="view on" id="v-ep">
+      <div class="tbar"><span>Read 12:09 · serve and funnel from Tailscale, routes from the Cloudflare Tunnel's last configuration, listening sockets from the ports helper.</span><span class="sp"></span><button class="btn">Columns ▾</button></div>
+      <div class="alert"><b>New public entry:</b> Funnel :8443 /hooks → 127.0.0.1:9100 (app-four) since 2 Dec 21:40. Check that this was intended.</div>
+      <div class="layout">
+        <div>
+          <div class="tablebox">
+          <table>
+            <colgroup><col style="width:13%"><col style="width:27%"><col style="width:19%"><col style="width:13%"><col style="width:16%"><col style="width:12%"></colgroup>
+            <thead><tr><th>Reach ▾</th><th>Entry</th><th>Target</th><th>App</th><th>Target answers</th><th>Since</th></tr></thead>
+            <tbody>
+              <tr class="sel"><td><span class="tag t-pub">funnel</span></td><td class="mono">:8443 /hooks<span class="new">NEW</span></td><td class="mono">127.0.0.1:9100</td><td>app-four</td><td><span class="st"><i></i>200 · 41 ms</span></td><td>2 Dec</td></tr>
+              <tr><td><span class="tag t-pub">funnel</span></td><td class="mono">:443 /</td><td class="mono">127.0.0.1:8080</td><td>app-one</td><td><span class="st"><i></i>200 · 18 ms</span></td><td>14 Oct</td></tr>
+              <tr><td><span class="tag t-pub">funnel</span></td><td class="mono">:10000 /</td><td class="mono">127.0.0.1:5001</td><td>app-three</td><td><span class="st warn"><i></i>200 · 1.4 s</span></td><td>30 Sep</td></tr>
+              <tr><td><span class="tag t-cf">cloudflare</span></td><td class="mono">grades.example.org</td><td class="mono">localhost:5001</td><td>app-three</td><td><span class="st warn"><i></i>200 · 1.4 s</span></td><td>30 Sep</td></tr>
+              <tr><td><span class="tag t-tail">tailnet</span></td><td class="mono">:8444 /</td><td class="mono">127.0.0.1:8090</td><td>app-two</td><td><span class="st"><i></i>200 · 22 ms</span></td><td>2 Nov</td></tr>
+              <tr><td><span class="tag t-tail">tailnet</span></td><td class="mono">:8445 /</td><td class="mono">127.0.0.1:5001</td><td>app-three</td><td><span class="st warn"><i></i>200 · 1.4 s</span></td><td>30 Sep</td></tr>
+              <tr><td><span class="tag t-tail">tailnet</span></td><td class="mono">:8446 /</td><td class="mono">127.0.0.1:8770</td><td>smartdevops</td><td><span class="st"><i></i>200 · 9 ms</span></td><td>3 Dec</td></tr>
+              <tr><td><span class="tag t-lan">LAN</span></td><td class="mono">*:22 tcp</td><td class="dim">—</td><td>ssh <span class="badge b-sys">host</span></td><td class="dim">not checked</td><td>boot</td></tr>
+              <tr><td><span class="tag t-lan">LAN</span></td><td class="mono">*:445 tcp</td><td class="dim">—</td><td>smbd <span class="badge b-sys">host</span></td><td class="dim">not checked</td><td>boot</td></tr>
+              <tr><td><span class="tag t-lan">LAN</span></td><td class="mono">*:2049 tcp</td><td class="dim">—</td><td>nfs <span class="badge b-sys">host</span></td><td class="dim">not checked</td><td>boot</td></tr>
+              <tr><td><span class="tag t-lan">LAN</span></td><td class="mono">*:8888 tcp</td><td class="dim">—</td><td>ebusd</td><td class="dim">not checked</td><td>boot</td></tr>
+              <tr><td><span class="tag t-lan">LAN</span></td><td class="mono">0.0.0.0:8090 tcp</td><td class="dim">—</td><td>app-two</td><td><span class="st bad"><i></i>also on the LAN</span></td><td>2 Nov</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <div class="mlist">
+            <div class="mrow"><div class="l1"><span class="tag t-pub">funnel</span>:8443 /hooks<span class="new">NEW</span><span class="r dim">app-four</span></div><div class="l2">→ 127.0.0.1:9100 · 200 · 41 ms</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-pub">funnel</span>:443 /<span class="r dim">app-one</span></div><div class="l2">→ 127.0.0.1:8080 · 200 · 18 ms</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-pub">funnel</span>:10000 /<span class="r dim">app-three</span></div><div class="l2">→ 127.0.0.1:5001 · 200 · 1.4 s (slow)</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-cf">cloudflare</span>grades.example.org<span class="r dim">app-three</span></div><div class="l2">→ localhost:5001 · 200 · 1.4 s (slow)</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-tail">tailnet</span>:8444 /<span class="r dim">app-two</span></div><div class="l2">→ 127.0.0.1:8090 · 200 · 22 ms</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-tail">tailnet</span>:8445 /<span class="r dim">app-three</span></div><div class="l2">→ 127.0.0.1:5001 · 200 · 1.4 s (slow)</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-tail">tailnet</span>:8446 /<span class="r dim">smartdevops</span></div><div class="l2">→ 127.0.0.1:8770 · 200 · 9 ms</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-lan">LAN</span>*:22, *:445, *:2049, *:8888<span class="r dim">4 ports</span></div><div class="l2">ssh, smbd, nfs, ebusd</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-lan">LAN</span>0.0.0.0:8090<span class="r"><span class="badge b-bad">problem</span></span></div><div class="l2">app-two also listens on every interface</div></div>
+          </div>
+          <div class="foot"><span>Localhost-only ports (14) are not entry points; they are on Services, Ports. Public URLs are never called: "Target answers" is one local GET to the target port.</span></div>
+        </div>
+        <aside class="panel">
+          <div class="ph"><span class="tag t-pub">funnel</span>:8443 /hooks<span class="r"><span class="new">NEW</span></span></div>
+          <dl class="kv">
+            <dt>Reach</dt><dd>public on the internet (Tailscale Funnel)</dd>
+            <dt>Target</dt><dd class="mono">127.0.0.1:9100</dd>
+            <dt>Listening</dt><dd><span class="mono">app-four-api.service</span> · 127.0.0.1 only</dd>
+            <dt>App</dt><dd><a href="#">app-four</a></dd>
+            <dt>Answers</dt><dd>200 · 41 ms at 12:09 (path <span class="mono">/hooks</span>)</dd>
+            <dt>First seen</dt><dd>2 Dec 21:40 · new for 7 days</dd>
+          </dl>
+          <div class="note">A new public entry adds a warning to "Needs a look" on the overview. An entry that disappears stays here as "gone" for 7 days. Host names of the Pi are not shown.</div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Connections -->
+    <div class="view" id="v-cx">
+      <div class="tbar"><span>Established TCP connections now, read 12:09 · in = to a port this service listens on, out = started by this service. No name lookups.</span><span class="sp"></span><button class="btn">Columns ▾</button></div>
+      <div class="legend"><span style="--c:var(--line2)">localhost</span><span style="--c:var(--accent)">tailnet</span><span style="--c:var(--warn)">LAN</span><span style="--c:var(--pub)">internet</span></div>
+      <div class="layout">
+        <div>
+          <div class="tablebox">
+          <table>
+            <colgroup><col style="width:22%"><col style="width:9%"><col style="width:9%"><col style="width:22%"><col style="width:38%"></colgroup>
+            <thead><tr><th>Service ▾</th><th class="num">In</th><th class="num">Out</th><th>By scope</th><th>Internet peers</th></tr></thead>
+            <tbody>
+              <tr class="sel"><td><b>app-one</b> <span class="dim mono">api</span></td><td class="num">6</td><td class="num">3</td><td><div class="bar"><i class="b1" style="width:33%"></i><i class="b2" style="width:0"></i><i class="b3" style="width:0"></i><i class="b4" style="width:67%"></i></div></td><td class="mono">203.0.113.24:443, 198.51.100.7:443 +1</td></tr>
+              <tr><td><b>app-three</b> <span class="dim mono">web</span></td><td class="num">5</td><td class="num">0</td><td><div class="bar"><i class="b1" style="width:80%"></i><i class="b2" style="width:20%"></i></div></td><td class="dim">none</td></tr>
+              <tr><td><b>app-four</b> <span class="dim mono">collector</span></td><td class="num">0</td><td class="num">4</td><td><div class="bar"><i class="b1" style="width:25%"></i><i class="b2" style="width:0"></i><i class="b3" style="width:50%"></i><i class="b4" style="width:25%"></i></div></td><td class="mono">192.0.2.55:8883</td></tr>
+              <tr><td><b>smartdevops</b></td><td class="num">2</td><td class="num">0</td><td><div class="bar"><i class="b1" style="width:50%"></i><i class="b2" style="width:50%"></i></div></td><td class="dim">none</td></tr>
+              <tr><td>tailscaled <span class="badge b-sys">host</span></td><td class="num">0</td><td class="num">7</td><td><div class="bar"><i class="b2" style="width:43%"></i><i class="b4" style="width:57%"></i></div></td><td class="mono">4 peers</td></tr>
+              <tr><td>cloudflared <span class="badge b-sys">host</span></td><td class="num">1</td><td class="num">4</td><td><div class="bar"><i class="b1" style="width:20%"></i><i class="b4" style="width:80%"></i></div></td><td class="mono">4 peers on :7844</td></tr>
+              <tr><td>ssh <span class="badge b-sys">host</span></td><td class="num">1</td><td class="num">0</td><td><div class="bar"><i class="b3" style="width:100%"></i></div></td><td class="dim">none</td></tr>
+              <tr><td>ebusd</td><td class="num">2</td><td class="num">3</td><td><div class="bar"><i class="b1" style="width:60%"></i><i class="b3" style="width:40%"></i></div></td><td class="dim">none</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <div class="mlist">
+            <div class="mrow"><div class="l1">app-one<span class="r dim">6 in · 3 out</span></div><div class="l2">internet: 203.0.113.24:443, 198.51.100.7:443 +1</div></div>
+            <div class="mrow"><div class="l1">app-three<span class="r dim">5 in</span></div><div class="l2">localhost 4 · tailnet 1</div></div>
+            <div class="mrow"><div class="l1">app-four<span class="r dim">4 out</span></div><div class="l2">LAN 2 · internet 192.0.2.55:8883</div></div>
+            <div class="mrow"><div class="l1">tailscaled<span class="r dim">7 out</span></div><div class="l2">tailnet 3 · internet 4</div></div>
+            <div class="mrow"><div class="l1">cloudflared<span class="r dim">1 in · 4 out</span></div><div class="l2">internet 4 on :7844</div></div>
+          </div>
+          <div class="foot"><span>38 connections · 4 without a known service (shown as "other"). Addresses are kept for the current read only, not in history.</span></div>
+        </div>
+        <aside class="panel">
+          <div class="ph">app-one<span class="r">9 connections</span></div>
+          <table class="mini" style="margin:6px 12px;width:calc(100% - 24px)">
+            <tr><td><span class="tag t-loc">in</span> localhost</td><td class="num">3</td></tr>
+            <tr><td><span class="tag t-pub">in</span> internet via funnel</td><td class="num">3</td></tr>
+            <tr><td><span class="tag t-pub">out</span> 203.0.113.24:443</td><td class="num">1</td></tr>
+            <tr><td><span class="tag t-pub">out</span> 198.51.100.7:443</td><td class="num">1</td></tr>
+            <tr><td><span class="tag t-pub">out</span> 198.51.100.9:443</td><td class="num">1</td></tr>
+          </table>
+          <div class="note">Funnel and Cloudflare traffic arrives from the local tailscaled or cloudflared, so it counts as "in via funnel" or "in via tunnel", not as localhost. Count per service is sampled hourly for the 30-day trend; addresses are not.</div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Outside services -->
+    <div class="view" id="v-os">
+      <div class="tbar"><span>Declared in <span class="mono">apps.conf</span> (<span class="mono">uses &lt;app&gt; &lt;name&gt; &lt;host[:port]&gt;</span>). The board never calls them; it only looks for a connection.</span><span class="sp"></span><button class="btn">Columns ▾</button></div>
+      <div class="layout">
+        <div>
+          <div class="tablebox">
+          <table>
+            <colgroup><col style="width:16%"><col style="width:22%"><col style="width:26%"><col style="width:36%"></colgroup>
+            <thead><tr><th>App ▾</th><th>Outside service</th><th>Host</th><th>Seen</th></tr></thead>
+            <tbody>
+              <tr class="sel"><td>app-one</td><td>Payment API</td><td class="mono">api.pay.example.com:443</td><td><span class="st"><i></i>connected now</span></td></tr>
+              <tr><td>app-one</td><td>Mail relay</td><td class="mono">smtp.example.net:587</td><td><span class="st"><i></i>last 11:52</span></td></tr>
+              <tr><td>app-four</td><td>MQTT broker</td><td class="mono">192.0.2.55:8883</td><td><span class="st"><i></i>connected now</span></td></tr>
+              <tr><td>app-four</td><td>Weather feed</td><td class="mono">weather.example.org:443</td><td><span class="st warn"><i></i>not seen in 24 h</span></td></tr>
+              <tr><td>app-three</td><td>School portal</td><td class="mono">portal.example.edu:443</td><td><span class="st"><i></i>last 06:00</span></td></tr>
+            </tbody>
+          </table>
+          </div>
+          <div class="mlist">
+            <div class="mrow"><div class="l1">Payment API<span class="r dim">app-one</span></div><div class="l2">api.pay.example.com:443 · connected now</div></div>
+            <div class="mrow"><div class="l1">Mail relay<span class="r dim">app-one</span></div><div class="l2">smtp.example.net:587 · last 11:52</div></div>
+            <div class="mrow"><div class="l1">MQTT broker<span class="r dim">app-four</span></div><div class="l2">192.0.2.55:8883 · connected now</div></div>
+            <div class="mrow"><div class="l1"><span class="st warn"><i></i></span>Weather feed<span class="r dim">app-four</span></div><div class="l2">weather.example.org:443 · not seen in 24 h</div></div>
+            <div class="mrow"><div class="l1">School portal<span class="r dim">app-three</span></div><div class="l2">portal.example.edu:443 · last 06:00</div></div>
+          </div>
+          <div class="foot"><span>Undeclared internet peers of your apps: 2 (see Connections). "Not seen" is a warning, not a problem: a daily job may simply not have run yet.</span></div>
+        </div>
+        <aside class="panel">
+          <div class="ph">Payment API<span class="r">app-one</span></div>
+          <dl class="kv">
+            <dt>Host</dt><dd class="mono">api.pay.example.com:443</dd>
+            <dt>Seen</dt><dd>connected now (1 connection from app-one-api)</dd>
+            <dt>Last 24 h</dt><dd>seen in 24 of 24 hourly reads</dd>
+            <dt>Declared</dt><dd><span class="mono">apps.conf</span> line 7</dd>
+          </dl>
+          <div class="note">To match a declared name to a connection, the helper looks up the declared names once an hour (the only name lookup the board makes; open point, rule k). An IP address needs no lookup.</div>
+        </aside>
+      </div>
+    </div>
+
+    </div>
+  </main>
+</div>
+</div>
+<script>
+const frame = document.getElementById('frame');
+document.querySelectorAll('[data-size]').forEach((b) => b.onclick = () => {
+  frame.className = 'frame ' + b.dataset.size;
+  document.querySelectorAll('[data-size]').forEach((x) => x.classList.toggle('on', x === b));
+});
+document.querySelectorAll('[data-th]').forEach((b) => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.th;
+  document.querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('on', x === b));
+});
+document.querySelectorAll('[data-tab]').forEach((t) => t.onclick = () => {
+  document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === t));
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === 'v-' + t.dataset.tab));
+});
+document.querySelectorAll('.view tbody tr').forEach((r) => r.onclick = () => {
+  r.parentNode.querySelectorAll('tr').forEach((x) => x.classList.toggle('sel', x === r));
+});
+</script>
+</body>
+</html>

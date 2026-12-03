@@ -24,3 +24,4 @@ One row per decision or delivered unit, appended at the end. IDs are never reuse
 | D18 | 3 Dec 2026 | Mock 01 (shell and overview) approved by the owner ("Overview looks good"). |
 | D19 | 3 Dec 2026 | Reserved: build record of unit S0. |
 | D20 | 3 Dec 2026 | Reserved: build record of unit S1. |
+| D21 | 3 Dec 2026 | Sign-in is by password (salted hash, lock-out, secure session cookie), on top of tailnet-only access. Not by Tailscale identity alone. |

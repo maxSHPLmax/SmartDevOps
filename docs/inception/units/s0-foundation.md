@@ -46,5 +46,5 @@ Build record: D19
 Every collector and the overview content (S1); pages S2 to S6; history; alerts; any write to the Pi outside `/var/lib/smartdevops`; Docker.
 
 ## Open questions
-- **OQ1 (for the owner, before build):** sign-in by password as above, or trust the Tailscale identity that `tailscale serve` passes in its request headers (no password, any of the owner's devices on the tailnet is signed in)? The brief assumes the password, as in DMCockpit; Tailscale identity is simpler but makes the tailnet the only lock.
+- **OQ1 (answered, D21):** sign-in by password, as in rule 4. Tailscale identity alone was not chosen.
 - **OQ2:** which HTTPS port `tailscale serve` uses is picked at install time from the free ones; the owner sees it in `check.sh`.

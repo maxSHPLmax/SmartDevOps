@@ -269,7 +269,12 @@ class CollectorTests(unittest.TestCase):
         for c in shows:
             self.assertEqual(c[:3], ["/usr/bin/systemctl", "show", "--property=" + PROPS])
             self.assertTrue(all(a.endswith(".service") for a in c[3:]))
-        everything = json.dumps([s.argv for s in list(run.ALLOWED.values()) + list(run.HELPER_ALLOWED.values())])
+        # D55 is the one exception: the ports helper reads ExecStart of cloudflared.service only, and keeps
+        # nothing of it but a quick tunnel's --url (tests/test_quick_tunnel.py).
+        self.assertEqual(run.HELPER_ALLOWED["quick-tunnel-cmd"].argv,
+                         ("/usr/bin/systemctl", "show", "-p", "ExecStart", "--value", "cloudflared.service"))
+        everything = json.dumps([s.argv for n, s in list(run.ALLOWED.items()) + list(run.HELPER_ALLOWED.items())
+                                 if n != "quick-tunnel-cmd"])
         for banned in ("Environment", "ExecStart"):
             self.assertNotIn(banned, everything)
             self.assertNotIn(banned, inspect.getsource(cs))

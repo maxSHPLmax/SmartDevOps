@@ -59,6 +59,9 @@ def unit_by_port(sockets: list[dict]) -> dict[int, str]:
     return out
 
 
+QUICK_WHY = "public without Cloudflare login, no fixed address"
+
+
 def build_entries(ports: dict, app_of: dict[str, str], own: set[str]) -> list[dict]:
     """The entry points from one ports file. Each has a stable key for new and gone marks."""
     sockets = ports.get("sockets") or []
@@ -94,6 +97,19 @@ def build_entries(ports: dict, app_of: dict[str, str], own: set[str]) -> list[di
             "entry": r["hostname"] + r.get("path", ""), "hostname": r["hostname"], "path": r.get("path", ""),
             "target": r.get("service"), "target_port": port if local else None, "local": local,
             "unit": unit, "app": app, "line": r.get("line"),
+        })
+    qt = ports.get("quick_tunnel")
+    if isinstance(qt, dict) and qt.get("ok") and qt.get("port"):
+        # D55: found on its own from cloudflared's start command; the id is the target port, so a new
+        # random address after a restart is the same entry.
+        port = int(qt["port"])
+        unit, app = owner(port)
+        entries.append({
+            "id": "quick:%d" % port, "kind": "quick", "reach": "public",
+            "entry": qt.get("address") or "random address on trycloudflare.com",
+            "address": qt.get("address"), "address_ok": qt.get("address_ok", True),
+            "target": qt.get("service"), "target_port": port, "local": True, "unit": unit, "app": app,
+            "level": "warn", "why": QUICK_WHY,
         })
     targets = {e["target_port"] for e in entries if e.get("target_port")}
     lan: dict[tuple, dict] = {}
@@ -329,13 +345,30 @@ class NetworkCollector:
             failed.update(("funnel", "tailnet"))
         if not routes.get("ok", True) or "routes" not in ports:
             failed.add("cloudflare")
+        qt = ports.get("quick_tunnel")
+        if "quick_tunnel" not in ports or (isinstance(qt, dict) and not qt.get("ok")):
+            failed.add("quick")
         prev = valid_old["entries"] if valid_old else None
+        if prev:
+            # The journal could not be read this time: keep the address read before for the same tunnel.
+            before = {e["id"]: e for e in prev if e["kind"] == "quick" and not e.get("gone")}
+            for e in entries:
+                p = before.get(e["id"])
+                if e["kind"] == "quick" and not e.get("address_ok", True) and p and p.get("address"):
+                    e["address"], e["entry"] = p["address"], p["address"]
         if prev is not None and failed:
             carried = [e for e in prev if e["kind"] in failed]
             entries = mark_entries([e for e in entries if e["kind"] not in failed],
                                    [e for e in prev if e["kind"] not in failed], taken, now) + carried
         else:
             entries = mark_entries(entries, prev, taken, now)
+        # S5b: the first reading that includes the quick tunnel is its baseline, so a tunnel that was already
+        # running before S5b is not shown as a new public entry (lesson of D37).
+        quick_read = "quick" not in failed or bool(valid_old and valid_old.get("quick_read"))
+        if valid_old and not valid_old.get("quick_read"):
+            for e in entries:
+                if e["kind"] == "quick" and not e.get("gone"):
+                    e["first_seen"] = None
         conns = ports.get("connections") or []
         conn_rows = summarize(conns, ports.get("sockets") or [], ports.get("serve") or [], app_of, own)
         out_rows = outside(uses.get("items") or [], conns, apps, (old or {}).get("outside"), taken, now)
@@ -355,6 +388,7 @@ class NetworkCollector:
         # would show as new once it is read again.
         if valid_old or not failed:
             snap["marks"] = MARKS_VERSION
+        snap["quick_read"] = quick_read
         return snap
 
     def run_once(self) -> dict:
@@ -462,7 +496,8 @@ def network_view(store: Store, now: datetime | None = None) -> dict:
             "entries": len(live),
             "public": len(pub),
             "funnel": sum(1 for e in pub if e["kind"] == "funnel"),
-            "cloudflare": sum(1 for e in pub if e["kind"] == "cloudflare"),
+            "cloudflare": sum(1 for e in pub if e["kind"] in ("cloudflare", "quick")),
+            "quick": sum(1 for e in pub if e["kind"] == "quick"),
             "public_new": sum(1 for e in pub if e["new"]),
             "tailnet": sum(1 for e in live if e["reach"] == "tailnet"),
             "lan": len(lan),
@@ -489,8 +524,11 @@ def attention(view: dict) -> list[dict]:
             continue
         if e.get("new"):
             items.append({"level": "warn", "area": "Network", "title": "New public entry: %s" % e["entry"],
-                          "why": "%s → %s%s" % ({"funnel": "Funnel", "cloudflare": "Cloudflare"}.get(e["kind"], e["kind"]),
+                          "why": "%s → %s%s" % ({"funnel": "Funnel", "cloudflare": "Cloudflare", "quick": "Cloudflare quick tunnel"}.get(e["kind"], e["kind"]),
                                                e.get("target") or "?", " (%s)" % e["app"] if e.get("app") else "")})
+        if e["kind"] == "quick" and e.get("level") == "warn":
+            items.append({"level": "warn", "area": "Network", "title": "Cloudflare quick tunnel: %s" % e["why"],
+                          "why": "%s → %s%s" % (e["entry"], e.get("target") or "?", " (%s)" % e["app"] if e.get("app") else "")})
         if e.get("level") == "bad":
             items.append({"level": "bad", "area": "Network", "title": "%s: %s" % (e.get("app") or e["entry"], e["why"]),
                           "why": e["entry"]})

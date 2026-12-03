@@ -178,7 +178,7 @@ function appsTile(ap) {
         : h('span', { class: 'meta hide-s mono', text: a.version || '' }))))));
 }
 
-const KIND_TAG = { funnel: ['t-pub', 'funnel'], cloudflare: ['t-pub', 'cloudflare'], tailnet: ['t-tail', 'tailnet'], lan: ['t-lan', 'LAN'] };
+const KIND_TAG = { funnel: ['t-pub', 'funnel'], cloudflare: ['t-pub', 'cloudflare'], quick: ['t-pub', 'quick tunnel'], tailnet: ['t-tail', 'tailnet'], lan: ['t-lan', 'LAN'] };
 
 function exposureTile(nw) {
   if (!nw) return tile('Exposure', 'the first network reading', 'network');

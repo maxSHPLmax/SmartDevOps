@@ -422,7 +422,11 @@ class AppsCollector:
                 used_by = [a["name"] for a in apps if any(x.get("via") == "cloudflare" for x in a["reached"])]
                 n = len(routes.get("items") or [])
                 c = sum(1 for x in conns if x.get("unit") == unit)
-                note = ("%d route%s declared" % (n, "" if n == 1 else "s") if routes.get("declared") else "no routes declared (network.conf)")                     + " · %d connection%s" % (c, "" if c == 1 else "s")
+                qt = ports.get("quick_tunnel")
+                quick = "quick tunnel to port %s · " % qt["port"] if isinstance(qt, dict) and qt.get("ok") and qt.get("port") else ""
+                note = (quick + ("%d route%s declared" % (n, "" if n == 1 else "s") if routes.get("declared")
+                                 else "no routes declared (network.conf)")
+                        + " · %d connection%s" % (c, "" if c == 1 else "s"))
             rows.append({
                 "unit": unit, "name": base(unit), "label": label, "kind": kind,
                 "active": p.get("ActiveState"), "sub": p.get("SubState"),

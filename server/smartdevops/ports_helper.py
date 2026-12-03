@@ -9,6 +9,10 @@ S5 (D47, D48, D53) adds: established TCP connections, the Cloudflare routes the 
 `/etc/smartdevops/network.conf` (root, 0600), and the addresses of the outside services declared with
 `uses` lines in `/etc/smartdevops/apps.conf`. Those declared host names are the only names ever looked up.
 
+S5b (D55) adds a Cloudflare quick tunnel found on its own: from the start command of `cloudflared.service`
+only the `--url` value of a quick tunnel is kept (every other argument, such as a named tunnel's token, is
+dropped in memory), and from its journal only the last `*.trycloudflare.com` address.
+
     python3 -m smartdevops.ports_helper            (writes $SDO_PORTS_DIR/ports.json)
 """
 from __future__ import annotations
@@ -49,6 +53,8 @@ USES_LINE = re.compile(r"uses\s+(%s)\s+(.{1,64}?)\s+(%s|\[[0-9A-Fa-f:.]{2,45}\]|
 SERVICE_RE = re.compile(r"([a-z][a-z0-9+._-]{0,19})://(\[[0-9A-Fa-f:.]+\]|[^/:\s@]+)(?::(\d{1,5}))?(/\S*)?")
 DEFAULT_PORTS = {"http": 80, "https": 443, "ssh": 22, "rdp": 3389, "smb": 445, "ws": 80, "wss": 443}
 LOCAL_NAMES = ("localhost", "127.0.0.1", "::1", "0.0.0.0", "::")
+QUICK_ADDRESS = re.compile(r"https://[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})*\.trycloudflare\.com(?![a-z0-9-]|\.[a-z0-9])")
+NAMED_TUNNEL_ARGS = ("run", "--token", "--config", "--cred-file", "--credentials-file")
 
 
 def split_address(local: str) -> tuple[str, str, int]:
@@ -252,6 +258,74 @@ def parse_uses(text: str) -> list[dict]:
     return out
 
 
+def _exec_argvs(text: str) -> list[list[str]]:
+    """`systemctl show -p ExecStart --value` -> the argument list of each start command.
+    Lines look like `{ path=... ; argv[]=/usr/bin/cloudflared tunnel --url ... ; ignore_errors=no ; ... }`;
+    a plain command line is accepted too."""
+    out = []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if "argv[]=" in line:
+            line = line.split("argv[]=", 1)[1].split(" ; ", 1)[0]
+        out.append(line.strip("{} ").split())
+    return out
+
+
+def parse_quick_tunnel(text: str) -> dict | None:
+    """A quick tunnel's local target from the start command of cloudflared.service (D55), or None.
+    Only the --url value is kept, and only when it points to this Pi; every other argument is dropped."""
+    for argv in _exec_argvs(text):
+        if not argv or os.path.basename(argv[0]) != "cloudflared" or "tunnel" not in argv:
+            continue
+        if any(a in NAMED_TUNNEL_ARGS or a.split("=", 1)[0] in NAMED_TUNNEL_ARGS for a in argv[1:]):
+            continue
+        url = None
+        for i, a in enumerate(argv):
+            if a == "--url" and i + 1 < len(argv):
+                url = argv[i + 1]
+            elif a.startswith("--url="):
+                url = a[len("--url="):]
+        if not url:
+            continue
+        svc = parse_service(url)
+        if svc["host"] not in LOCAL_NAMES or not svc["port"]:
+            continue
+        return {"scheme": svc["scheme"], "port": svc["port"], "service": "%s://%s:%d" % (svc["scheme"], svc["host"], svc["port"])}
+    return None
+
+
+def quick_address(text: str) -> str | None:
+    """The last *.trycloudflare.com address in the journal text; nothing else of the journal is kept."""
+    found = QUICK_ADDRESS.findall((text or "").lower())
+    found = [a for a in found if len(a) <= 261]
+    return found[-1] if found else None
+
+
+def read_quick_tunnel(runner: Runner) -> dict | None:
+    """None when cloudflared.service runs no quick tunnel; {"ok": False, ...} when its command could not be read."""
+    try:
+        res = runner.run("quick-tunnel-cmd")
+    except (CommandFailed, CommandNotAllowed) as exc:
+        return {"ok": False, "error": str(exc)}
+    if res.returncode != 0:
+        return {"ok": False, "error": "quick-tunnel-cmd exited %d" % res.returncode}
+    qt = parse_quick_tunnel(res.stdout)
+    if qt is None:
+        return None
+    qt.update(ok=True, address=None, address_ok=True)
+    try:
+        log_res = runner.run("quick-tunnel-log")
+        if log_res.returncode != 0:
+            qt["address_ok"] = False
+        else:
+            qt["address"] = quick_address(log_res.stdout)
+    except (CommandFailed, CommandNotAllowed):
+        qt["address_ok"] = False
+    return qt
+
+
 def is_ip(text: str) -> bool:
     try:
         ipaddress.ip_address(text)
@@ -340,7 +414,7 @@ def collect(runner: Runner, proc: Path = Path("/proc"), spool: Path = Path("/var
             resolve: Callable[[str], list[str]] = system_lookup) -> dict:
     result = {"written_at": iso(utcnow()), "sockets": None, "serve": None, "connections": None,
               "routes": {"declared": False, "items": [], "errors": [], "ok": True},
-              "uses": {"items": [], "errors": [], "ok": True},
+              "uses": {"items": [], "errors": [], "ok": True}, "quick_tunnel": None,
               "cron": cron_counts(spool), "errors": []}
     text, err = read_conf(network_conf)
     if err:
@@ -369,6 +443,9 @@ def collect(runner: Runner, proc: Path = Path("/proc"), spool: Path = Path("/var
             result["connections"] = parse_connections(res.stdout, proc)
         else:
             result["serve"] = parse_serve(res.stdout)
+    result["quick_tunnel"] = read_quick_tunnel(runner)
+    if result["quick_tunnel"] and not result["quick_tunnel"]["ok"]:
+        result["errors"].append(result["quick_tunnel"]["error"])
     return mask_obj(result)
 
 
@@ -391,9 +468,12 @@ def main() -> int:
                    network_conf=Path(os.environ.get("SDO_NETWORK_CONF", "") or NETWORK_CONF),
                    apps_conf=Path(os.environ.get("SDO_APPS_CONF", "") or APPS_CONF))
     write_atomic(out_dir / "ports.json", data)
-    print("ports.json: %d sockets, %d serve entries, %d connections, %d routes, %d outside services, %d crontabs%s" % (
+    qt = data.get("quick_tunnel")
+    # The quick tunnel's address is never logged, only the port behind it.
+    print("ports.json: %d sockets, %d serve entries, %d connections, %d routes, %s, %d outside services, %d crontabs%s" % (
         len(data["sockets"] or []), len(data["serve"] or []), len(data["connections"] or []),
-        len(data["routes"]["items"]), len(data["uses"]["items"]), len(data["cron"]),
+        len(data["routes"]["items"]), "quick tunnel to port %s" % qt["port"] if qt and qt.get("ok") else "no quick tunnel",
+        len(data["uses"]["items"]), len(data["cron"]),
         (", errors: " + "; ".join(data["errors"])) if data["errors"] else ""))
     return 0 if data["sockets"] is not None else 1
 

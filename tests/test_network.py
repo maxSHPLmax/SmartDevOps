@@ -94,6 +94,8 @@ def fake_exec(argv, timeout):
         return 0, ESTAB.encode(), b""
     if argv[0] == "/usr/bin/tailscale":
         return 0, SERVE.encode(), b""
+    if argv[:2] == ["/usr/bin/systemctl", "show"]:
+        return 0, b"{ path=/usr/bin/cloudflared ; argv[]=/usr/bin/cloudflared tunnel run ; ignore_errors=no }\n", b""
     raise AssertionError(argv)
 
 

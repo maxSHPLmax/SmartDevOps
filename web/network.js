@@ -17,6 +17,7 @@ const TABS = ['entries', 'connections', 'outside'];
 const KIND = {
   funnel: { cls: 't-pub', label: 'funnel', name: 'Tailscale Funnel: public on the internet' },
   cloudflare: { cls: 't-pub', label: 'cloudflare', name: 'Cloudflare Tunnel: public on the internet' },
+  quick: { cls: 't-pub', label: 'quick tunnel', name: 'Cloudflare quick tunnel: public on the internet, no login, address changes on restart' },
   tailnet: { cls: 't-tail', label: 'tailnet', name: 'Tailscale serve: your tailnet only' },
   lan: { cls: 't-lan', label: 'LAN', name: 'listens on the local network' },
 };
@@ -60,7 +61,8 @@ const ENTRY_COLUMNS = [
   { key: 'kind', label: 'Reach', width: 100, always: true, cell: kindTag },
   { key: 'entry', label: 'Entry', width: 240, cls: 'mono',
     cell: (e) => h('span', {}, e.entry, e.new ? h('span', { class: 'pill p-bad new', text: 'NEW' }) : null,
-      e.declared ? h('span', { class: 'pill p-mute new', text: 'declared' }) : null) },
+      e.declared ? h('span', { class: 'pill p-mute new', text: 'declared' }) : null,
+      e.kind === 'quick' ? h('span', { class: 'pill p-mute new', text: 'address changes on restart' }) : null) },
   { key: 'target', label: 'Target', width: 170, cls: 'mono', cell: (e) => e.target },
   { key: 'app', label: 'App', width: 130,
     cell: (e) => (e.app ? h('span', {}, e.app, e.host_service ? h('span', { class: 'pill p-mute new', text: 'host' }) : null) : null) },
@@ -85,11 +87,14 @@ function entryDetail(e) {
       e.kind !== 'lan' ? kv('Answers', a && a.level ? `${a.status === null || a.status === undefined ? 'no answer' : a.status}${a.ms !== null && a.ms !== undefined ? ` · ${a.ms} ms` : ''} at ${localTime(a.at)} (${a.from || 'GET /'})`
         : a && a.note ? a.note : null) : kv('Answers', 'not checked (LAN ports are only listed)'),
       e.declared ? kv('Declared', `network.conf line ${e.line}`) : null,
+      e.kind === 'quick' ? kv('Address', e.address ? h('span', { class: 'mono', text: e.address }) : 'address not found in the journal') : null,
       kv('First seen', e.first_seen ? `${localTime(e.first_seen, true)}${e.new ? ' · new for 7 days' : ''}` : 'already there at the first S5 reading'),
       e.gone ? kv('Gone', `since ${localTime(e.gone_since, true)}`) : null),
     h('p', { class: 'note', text: e.kind === 'cloudflare'
       ? 'Cloudflare routes are declared by you in /etc/smartdevops/network.conf; the board cannot read the Cloudflare dashboard. The public hostname is never called.'
-      : 'A new public entry adds a warning to "Needs a look" on the overview; an entry that disappears stays here as "gone" for 7 days. Public URLs are never called.' }));
+      : e.kind === 'quick'
+        ? 'Found on its own from the start command of cloudflared.service (--url). Anyone with the address reaches the app; there is no Cloudflare login, and the address changes each time cloudflared restarts. The address comes from the cloudflared journal and is never called.'
+        : 'A new public entry adds a warning to "Needs a look" on the overview; an entry that disappears stays here as "gone" for 7 days. Public URLs are never called.' }));
 }
 
 function entriesTab(snap) {

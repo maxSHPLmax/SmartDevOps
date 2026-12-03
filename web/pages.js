@@ -3,6 +3,7 @@ import { apps } from './apps.js';
 import { h } from './dom.js';
 import { databases } from './databases.js';
 import { host } from './host.js';
+import { network } from './network.js';
 import { overview } from './overview.js';
 import { services } from './services.js';
 
@@ -31,7 +32,7 @@ export const pages = {
   services,
   databases,
   apps,
-  network: placeholder('Network', 'S5'),
+  network,
   host,
   logs: placeholder('Logs', 'S6'),
   more,

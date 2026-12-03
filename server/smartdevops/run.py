@@ -74,6 +74,8 @@ ALLOWED: dict[str, Spec] = {
 HELPER_ALLOWED: dict[str, Spec] = {
     "sockets": Spec(("/usr/bin/ss", "-ltunpH")),
     "serve-status": Spec(("/usr/bin/tailscale", "serve", "status", "--json"), timeout=10.0),
+    # S5 (D53): established TCP connections with their owning process (no extra arguments).
+    "established": Spec(("/usr/bin/ss", "-tnpH", "state", "established"), timeout=10.0),
     # S4 apps helper (D41): the loaded services, then one property only: the working folder.
     "helper-service-units": Spec(("/usr/bin/systemctl", "list-units", "--type=service", "--all", "--plain", "--no-legend", "--no-pager")),
     "workdirs": Spec(("/usr/bin/systemctl", "show", "--property=Id,WorkingDirectory"), extra=(UNIT_NAME,), max_extra=100, timeout=20.0),

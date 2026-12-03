@@ -1,0 +1,20 @@
+# SmartDevOps: Cloudflare Tunnel routes for the Network page (D48). The board cannot read the
+# Cloudflare dashboard, so you list here what the tunnel publishes. The root ports helper reads this
+# file hourly and on Refresh. install.sh never creates or overwrites /etc/smartdevops/network.conf.
+#
+# Create it once and keep it private to root:
+#   sudo nano /etc/smartdevops/network.conf
+#   sudo chown root:root /etc/smartdevops/network.conf
+#   sudo chmod 600 /etc/smartdevops/network.conf
+#
+# One line per row of the tunnel's "Public Hostname" (or "Published application routes") tab:
+#   route <public hostname>[/path]  <service exactly as the dashboard shows it>
+#
+# The board shows each route as "declared", maps its local port to an app and checks with one local
+# GET / whether the target answers. The public hostname is never called. A service that is not on this
+# Pi (ssh:// to another machine, http_status:404) is listed as "target not on this Pi".
+# When you change a route in the dashboard, change the line here too.
+#
+# Examples (synthetic, replace with your own):
+# route grades.example.org        http://localhost:5001
+# route hooks.example.com/api     http://127.0.0.1:9100

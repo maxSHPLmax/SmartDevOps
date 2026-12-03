@@ -137,6 +137,14 @@ else
   echo "    created from the example (only needed to name, join or split apps, or set a health path)"
 fi
 
+say "Cloudflare routes $ETC/network.conf (optional, D48; never created or overwritten here)"
+run install -m 0644 "$HERE/network.conf.example" "$ETC/network.conf.example"
+if [ -f "$ETC/network.conf" ]; then
+  echo "    $ETC/network.conf exists (the ports helper reads it)"
+else
+  echo "    no $ETC/network.conf: the Network page shows no Cloudflare routes. See $ETC/network.conf.example."
+fi
+
 say "systemd units and the set-password command"
 for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer \
          smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path \

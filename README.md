@@ -47,7 +47,7 @@ The install also sets up the root ports helper (`smartdevops-ports.service`, hou
 
 Databases are found automatically: about hourly, and on Refresh, the root databases helper (`smartdevops-dbs.service`) looks in `/var/lib`, `/srv`, `/opt` and the home folders for SQLite files (by file ending, then by the SQLite header), up to 5 folders deep. It skips hidden folders, caches and system data. It shows which service holds each file open, sorts copies (`pre-update`, `backup`, `before`, a date in the name), empty files and leftovers of removed apps onto the "Copies and leftovers" tab, and looks for backup copies by name on the backup drive. A new app's database appears on its own, marked "new" for 7 days.
 
-Each database is opened read-only (`mode=ro`) for sizes, settings, the schema, row counts per table and `PRAGMA quick_check`, never rows. A database in WAL mode whose app is stopped (no `-wal` and `-shm` files) is not opened, because SQLite would create those files.
+Each database is opened read-only (`mode=ro`) for sizes, settings, the schema, row counts per table and `PRAGMA quick_check`, never rows. A database in WAL mode without its `-wal` and `-shm` files (its app opens it only per request, or is stopped) is read in SQLite's immutable mode, which creates and changes nothing, because a normal open would create those files; if the file changes during that read, the result is thrown away and read again within the hour (D38).
 
 `/etc/smartdevops/databases.conf` is optional (the install creates it from `deploy/databases.conf.example` and never overwrites it). Use it only to give a database a name, an app or a backup folder, to add one outside the searched folders, or to hide a file:
 

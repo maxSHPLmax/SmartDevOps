@@ -44,6 +44,7 @@ function kpi(label, value, note, level = '') {
 
 function integrityCell(d) {
   if (d.gone) return h('span', { class: 'dim', text: '—' });
+  if (d.exists && d.error && d.error.startsWith('changed while reading')) return h('span', { class: 'pill p-mute', text: 'next hour', title: d.error });
   if (d.exists && d.error && d.error.startsWith('not opened')) return h('span', { class: 'pill p-mute', text: 'not opened', title: d.error });
   if (!d.exists || d.error) return h('span', { class: 'pill p-bad', text: d.exists ? 'cannot read' : 'missing' });
   if (d.integrity === 'ok') return h('span', { class: 'st' }, h('span', { class: 's ok' }), 'ok');
@@ -116,7 +117,8 @@ function detail(d) {
       kv('File', h('span', { class: 'mono wrap', text: d.path })),
       kv('Found', `${d.found === 'listed' ? 'from the list file' : 'automatically'}${d.first_seen ? `, ${localTime(d.first_seen, true)}` : ''} · ${d.in_use_by ? `held open by ${d.in_use_by}` : d.app_from === 'folder' ? `app ${d.app} by its folder (the file is not kept open)` : 'not in use'}`),
       d.gone ? kv('Gone', `not found since ${localTime(d.gone_since, true)}; leaves this page after 7 days`) : null,
-      d.error && d.error.startsWith('not opened') ? kv('Not opened', d.error.replace(/^not opened: /, '')) : null,
+      d.error && d.error.startsWith('changed while reading') ? kv('Last read', 'the app wrote while it was read; the result was thrown away and is read again within the hour') : null,
+      d.read_mode === 'immutable' && !d.error ? kv('Read as', 'a snapshot of the file (immutable mode; the app does not keep it open), checked unchanged afterwards') : null,
       d.problems.length ? kv('Needs a look', h('span', { class: dotClass(d) === 'bad' ? 'bad' : 'warn', text: d.problems.join('; ') })) : null,
       kv('Size', d.exists ? `${bytes(d.size)}${d.wal_size ? ` (WAL ${bytes(d.wal_size)})` : ''}${d.growth_7d !== null && d.growth_7d !== undefined ? ` · ${signed(d.growth_7d)} in 7 days` : ''}` : null),
       kv('Changed', d.mtime ? localTime(d.mtime, true) : null),

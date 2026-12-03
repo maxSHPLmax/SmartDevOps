@@ -140,12 +140,29 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(digest(path), before)
         self.assertEqual(sorted(os.listdir(self.dir)), files)
 
-    def test_wal_database_of_a_stopped_app_is_not_opened(self):
-        path = self.db("stopped.db", wal=True, keep_open=False)
+    def test_wal_database_without_side_files_is_read_immutable(self):
+        """D38: an app that opens its file per request leaves no -wal/-shm; read it in immutable mode."""
+        path = self.db("idle.db", wal=True, keep_open=False)
+        before = digest(path)
         r = dh.inspect(self.entry(path))
-        self.assertTrue(r["exists"])
-        self.assertIn("not opened", r["error"])
-        self.assertEqual(sorted(os.listdir(self.dir)), ["stopped.db"])    # no -wal or -shm was created
+        self.check_structure(r)
+        self.assertEqual(r["read_mode"], "immutable")
+        self.assertEqual(digest(path), before)
+        self.assertEqual(sorted(os.listdir(self.dir)), ["idle.db"])        # no -wal or -shm was created
+
+    def test_immutable_read_thrown_away_when_the_file_changes(self):
+        path = self.db("busy.db", wal=True, keep_open=False)
+        from unittest import mock
+        prints = iter([(1, 1), (2, 2)])
+        with mock.patch.object(dh, "fingerprint", lambda p: next(prints)):
+            r = dh.inspect(self.entry(path))
+        self.assertEqual(r["error"], "changed while reading; next try in an hour")
+        self.assertEqual((r["tables"], r["integrity"]), ([], None))
+        self.assertEqual(cd.problems(r, NOW), [])
+
+    def test_live_wal_database_is_not_read_immutable(self):
+        path = self.db("live2.db", wal=True)
+        self.assertEqual(dh.inspect(self.entry(path))["read_mode"], "read-only")
 
     def test_rows_are_never_read(self):
         path = self.db()
@@ -162,8 +179,12 @@ class HelperTests(unittest.TestCase):
                 conn.execute("CREATE TABLE x (y)")
         finally:
             conn.close()
-        src = Path(dh.__file__).read_text(encoding="utf-8")
-        self.assertNotIn("immutable=1", src.replace("never `immutable=1`", ""))
+        conn = dh.open_ro(str(path), immutable=True)
+        try:
+            with self.assertRaises(sqlite3.Error):
+                conn.execute("CREATE TABLE x (y)")
+        finally:
+            conn.close()
 
     def test_missing_file_and_not_a_database(self):
         r = dh.inspect(self.entry(self.dir / "gone.db"))

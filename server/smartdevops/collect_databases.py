@@ -237,7 +237,7 @@ def problems(db: dict, now: datetime) -> list[str]:
         return out
     if not db.get("exists"):
         out.append("file missing" if db.get("error") == "missing" else "cannot read: %s" % (db.get("error") or "?"))
-    elif db.get("error") and not db["error"].startswith("not opened"):   # a stopped app's WAL file: shown, no alarm
+    elif db.get("error") and not db["error"].startswith(("not opened", "changed while reading")):   # shown, no alarm
         out.append("cannot read: %s" % db["error"])
     if db.get("integrity") not in (None, "ok", "too slow"):
         out.append("integrity: %s" % db["integrity"])

@@ -118,11 +118,19 @@ def wal_files_missing(path: str) -> bool:
     return not (os.path.exists(path + "-wal") and os.path.exists(path + "-shm"))
 
 
-def open_ro(path: str) -> sqlite3.Connection:
-    """Read-only, never `immutable=1`: a changing file must not be read as if it were frozen."""
-    conn = sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True, timeout=2.0, isolation_level=None)
+def open_ro(path: str, immutable: bool = False) -> sqlite3.Connection:
+    """Read-only. `immutable=1` only for a WAL file whose -wal and -shm are absent (D38): SQLite would create
+    them on any other open. Such a read is checked afterwards with `fingerprint` and thrown away if the file
+    changed meanwhile."""
+    conn = sqlite3.connect(Path(path).as_uri() + ("?mode=ro&immutable=1" if immutable else "?mode=ro"),
+                           uri=True, timeout=2.0, isolation_level=None)
     conn.execute("PRAGMA query_only = 1")
     return conn
+
+
+def fingerprint(path: str) -> tuple:
+    st = os.stat(path)
+    return (st.st_size, st.st_mtime_ns)
 
 
 def structure(conn: sqlite3.Connection, count_seconds: float) -> tuple[list[dict], dict | None]:
@@ -241,12 +249,11 @@ def inspect(db: dict, count_seconds: float = COUNT_SECONDS, check_seconds: float
         out["wal_size"] = os.stat(path + "-wal").st_size
     except OSError:
         out["wal_size"] = 0
-    if wal_files_missing(path):
-        out["journal_mode"] = "wal"
-        out["error"] = "not opened: WAL file without its -wal/-shm files (is the app stopped?)"
-        return out
+    immutable = wal_files_missing(path)
+    out["read_mode"] = "immutable" if immutable else "read-only"
+    before = fingerprint(path)
     try:
-        conn = open_ro(path)
+        conn = open_ro(path, immutable)
     except sqlite3.Error as exc:
         out["error"] = "cannot open read-only: %s" % exc
         return out
@@ -263,6 +270,16 @@ def inspect(db: dict, count_seconds: float = COUNT_SECONDS, check_seconds: float
         out["error"] = str(exc)[:200]
     finally:
         conn.close()
+    if immutable:
+        try:
+            after = fingerprint(path)
+        except OSError:
+            after = None
+        if after != before:            # the app wrote while we read: throw the result away (D38)
+            for key in ("page_size", "page_count", "encoding", "user_version", "schema_version", "integrity"):
+                out[key] = None
+            out["tables"] = []
+            out["error"] = "changed while reading; next try in an hour"
     return out
 
 

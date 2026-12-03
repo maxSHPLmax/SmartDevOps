@@ -213,6 +213,52 @@ class HostRowTests(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_reached_at_tag_and_used_by(self):
+        """D57: the app behind the quick tunnel is public in Reached at and listed under "used by"."""
+        tmp = support.TempDir()
+        try:
+            store = Store(tmp.path / "s.sqlite3")
+            store.setup()
+            services = {"units": [{"unit": "app-three.service", "name": "app-three", "active": "active", "since": iso(NOW), "restarts": 0,
+                                   "listens": [{"proto": "tcp", "address": "127.0.0.1", "port": 7301, "scope": "localhost"}]}],
+                        "timers": []}
+            conn = store.open()
+            conn.execute("INSERT INTO snapshot (taken_at, kind, json) VALUES (?, 'services', ?)", (iso(NOW), json.dumps(services)))
+            conn.commit()
+            conn.close()
+            ports = tmp.path / "ports.json"
+
+            def collect(log):
+                data = helper_data(tmp.path, network_conf=None, exec_fn=quick_exec(log=log))
+                ports.write_text(json.dumps({**data, "written_at": iso(NOW)}), encoding="utf-8")
+
+                def host_exec(argv, timeout):
+                    if argv[1] == "show":
+                        return 0, b"Id=cloudflared.service\nLoadState=loaded\nActiveState=active\nSubState=running\n", b""
+                    return 0, b"cloudflared\t2026.11.0\n", b""
+                ca.AppsCollector(store, run.Runner(run.ALLOWED, host_exec), own_units=("app-three",),
+                                 apps_file=tmp.path / "none.json", conf_file=tmp.path / "none.conf",
+                                 ports_file=ports, http_get=lambda p, path, t: 200, now=lambda: NOW).run_once()
+                return ca.apps_view(store, now=NOW)["snapshot"]
+
+            snap = collect(LOG)
+            app = snap["apps"][0]
+            quick = [p for p in app["reached"] if p.get("via") == "quick"]
+            self.assertEqual(quick, [{"proto": "https", "address": "brave-sample-words-here.trycloudflare.com", "port": 7301,
+                                      "scope": "public", "via": "quick"}])
+            self.assertTrue(app["public"])
+            self.assertFalse(any(p.get("via") == "cloudflare" for p in app["reached"]))      # no routes declared
+            host = {x["unit"]: x for x in snap["host"]}
+            self.assertEqual(host["cloudflared.service"]["used_by"], ["app-three"])
+            self.assertEqual(host["cloudflared.service"]["note"], "quick tunnel to port 7301 · no routes declared (network.conf) · 2 connections")
+            self.assertNotIn("app-three", host.get("tailscaled.service", {}).get("used_by", []))
+            # address not in the journal: still public, with a placeholder
+            snap = collect("INF nothing\n")
+            self.assertIn({"proto": "https", "address": "random address", "port": 7301, "scope": "public", "via": "quick"},
+                          snap["apps"][0]["reached"])
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

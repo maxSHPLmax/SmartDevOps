@@ -6,3 +6,4 @@ s1-overview
 s2-services
 ui-1-look
 s3-databases
+s3b-databases-auto

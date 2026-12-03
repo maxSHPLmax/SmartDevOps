@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically) and S4 (Apps and Host pages: version, deploys, health, host services). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) and S5 (Network page: entry points, connections, outside services). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -74,7 +74,23 @@ app notes = notes-api notes-worker notes-sync.timer   # name, join or split
 health notes /status                                  # health path
 health app-two off                                    # no health check
 folder notes /srv/notes-repo                          # repo of an app that runs from a copy
+uses notes Payment API api.pay.example.com:443        # an outside service the app uses (Network page)
 ```
+
+### Network (S5)
+
+The Network page lists every way into the Pi: Tailscale Funnel entries (public), Cloudflare Tunnel routes (public, declared by you), Tailscale serve entries (tailnet) and ports open on the LAN. Localhost-only ports are not entry points. A public entry seen for the first time is marked "new" for 7 days and goes to "Needs a look"; the first reading after the upgrade is the baseline. A port that is published through a proxy and also open on the LAN is a problem; one of your services on the LAN is a warning. "Target answers" is the app's health check or one local `GET /`; public URLs are never called.
+
+It also shows established TCP connections per service (in, out; localhost, tailnet, LAN, internet; "in via funnel" and "in via tunnel"), and the outside services each app declares with `uses` lines in `apps.conf`: connected now, last seen, or not seen in 24 h. Addresses are kept for the current reading only.
+
+All of it comes from the root ports helper, hourly and on Refresh. The Cloudflare routes cannot be read on the Pi (the tunnel is set up by token), so you list them in `/etc/smartdevops/network.conf` (root, 0600, never created or overwritten by `install.sh`; see `deploy/network.conf.example`):
+
+```
+route grades.example.org        http://localhost:5001
+route hooks.example.com/api     http://127.0.0.1:9100
+```
+
+The host names in `uses` lines are looked up once per helper run; that is the only name lookup the board makes.
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

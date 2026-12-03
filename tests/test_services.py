@@ -185,7 +185,8 @@ class PortsHelperTests(unittest.TestCase):
 
         with mock.patch.object(Path, "read_text", spy), mock.patch("builtins.open", side_effect=AssertionError("open")):
             data = self.collect()
-        self.assertTrue(set(opened) <= {"cgroup", "comm", "user-a", "user-b"}, opened)
+        # S5: the two config files are opened by name (network.conf, apps.conf); nothing else of a process
+        self.assertTrue(set(opened) <= {"cgroup", "comm", "user-a", "user-b", "network.conf", "apps.conf"}, opened)
         self.assertNotIn("SECRET", json.dumps(data))
         src = inspect.getsource(ph)
         self.assertNotIn('"cmdline"', src)

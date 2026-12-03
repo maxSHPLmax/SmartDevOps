@@ -178,6 +178,27 @@ function appsTile(ap) {
         : h('span', { class: 'meta hide-s mono', text: a.version || '' }))))));
 }
 
+const KIND_TAG = { funnel: ['t-pub', 'funnel'], cloudflare: ['t-pub', 'cloudflare'], tailnet: ['t-tail', 'tailnet'], lan: ['t-lan', 'LAN'] };
+
+function exposureTile(nw) {
+  if (!nw) return tile('Exposure', 'the first network reading', 'network');
+  const c = nw.counts;
+  const lvl = (e) => (e.new || e.level === 'bad' ? 'bad' : e.level === 'warn' || e.answer === 'warn' || e.answer === 'bad' ? 'warn' : 'ok');
+  return h('div', { class: `card ${c.public_new ? 'alarm' : ''}` },
+    h('div', { class: 'area-h' }, h('h2', { text: 'Exposure' }), h('a', { class: 'more', href: '#/network', text: 'All ›' })),
+    h('div', { class: 'counts' },
+      h('span', { class: c.public_new ? 'bad' : '' }, h('b', { text: String(c.public) }), c.public_new ? `public · ${c.public_new} new` : 'public'),
+      h('span', {}, h('b', { text: String(c.lan) }), 'on the LAN'),
+      h('span', {}, h('b', { text: String(c.tailnet) }), 'tailnet')),
+    h('div', { class: 'rows' }, nw.top.map((e) => {
+      const [cls, label] = KIND_TAG[e.kind] || KIND_TAG.lan;
+      return h('div', { class: 'row' },
+        h('span', { class: `s ${lvl(e)}` }), h('span', { class: `tag ${cls}`, text: label }), h('span', { class: 'nm mono', text: e.entry }),
+        e.new ? h('span', { class: 'pill p-bad', text: 'new' }) : null,
+        h('span', { class: 'r' }, h('span', { class: 'meta hide-s', text: e.app || '' })));
+    })));
+}
+
 function fresh(d) {
   const age = d.age_s ?? Infinity;
   els.fresh().hidden = false;
@@ -202,7 +223,7 @@ function draw(d) {
     healthCards(d),
     h('section', { class: 'grid areas' },
       attentionCard(d.attention),
-      tile('Exposure', 'S5', 'network'),
+      exposureTile(d.network),
       servicesTile(d.services),
       appsTile(d.apps),
       databasesTile(d.databases),

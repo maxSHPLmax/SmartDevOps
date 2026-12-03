@@ -75,9 +75,10 @@ function detail(x) {
       kv('Version', x.version ? h('span', {}, h('span', { class: 'mono', text: x.version }), ` (package ${x.package})`) : null),
       kv('Listens on', portTags(x.listens)),
       x.note ? kv('Note', x.note) : null,
+      x.unit === 'cloudflared.service' || x.unit === 'tailscaled.service' ? kv('Details', h('a', { href: '#/network', text: 'Network page' })) : null,
       kv('Used by', x.used_by && x.used_by.length ? h('span', {}, x.used_by.flatMap((n, i) => [i ? ', ' : null, h('a', { href: '#/apps', text: n })])) : null),
       kv('Started at boot', x.enabled === 'enabled' ? 'yes' : x.enabled ? `no (${x.enabled})` : null)),
-    h('p', { class: 'note', text: 'State comes from systemd and the version from the package list. Settings files, keys and logins are never read; serve entries and tunnels arrive on Network (S5).' }));
+    h('p', { class: 'note', text: 'State comes from systemd and the version from the package list. Settings files, keys and logins are never read; serve entries, routes and connections are on Network.' }));
 }
 
 function draw() {

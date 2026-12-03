@@ -28,6 +28,7 @@ from typing import Callable
 from .collect_host import parse_systemd_time
 from .collect_services import parse_show_blocks, restarts_24h
 from .mask import mask_obj
+from .ports_helper import LOCAL_NAMES, USES_LINE
 from .run import CommandFailed, CommandNotAllowed, Runner
 from .store import Store, iso, utcnow
 
@@ -94,9 +95,11 @@ def parse_conf(text: str) -> tuple[dict, list[str]]:
         health <app> <path>                 health check path, starting with /
         health <app> off                    no health check for this app
         folder <app> <path>                 read version and deploys from this folder (D45)
+        uses <app> <name> <host>[:<port>]   an outside service the app uses (D47; read by the ports helper)
 
-    Returns ({"apps": {name: [units]}, "health": {app: path or None}, "folder": {app: path}}, errors)."""
-    conf = {"apps": {}, "health": {}, "folder": {}}
+    Returns ({"apps": {name: [units]}, "health": {app: path or None}, "folder": {app: path},
+              "uses": [{"app", "name", "host", "port"}]}, errors)."""
+    conf = {"apps": {}, "health": {}, "folder": {}, "uses": []}
     errors = []
     for n, raw in enumerate((text or "").splitlines(), 1):
         line = raw.split("#", 1)[0].strip()
@@ -115,6 +118,11 @@ def parse_conf(text: str) -> tuple[dict, list[str]]:
         m = re.fullmatch(r"folder\s+([A-Za-z0-9][A-Za-z0-9._-]{0,63})\s+(/[^\s]{0,399}|[A-Za-z]:[\\/][^\s]{0,397})", line)
         if m:
             conf["folder"][m.group(1)] = m.group(2)
+            continue
+        m = USES_LINE.fullmatch(line)
+        if m and (not m.group(4) or 0 < int(m.group(4)) < 65536):
+            conf["uses"].append({"app": m.group(1), "name": m.group(2).strip(), "host": m.group(3).strip("[]").lower(),
+                                 "port": int(m.group(4)) if m.group(4) else None})
             continue
         errors.append("apps.conf line %d not understood" % n)
     return conf, errors
@@ -359,16 +367,25 @@ class AppsCollector:
         try:
             text = self.conf_file.read_text(encoding="utf-8")
         except FileNotFoundError:
-            return {"apps": {}, "health": {}, "folder": {}}, []
+            return {"apps": {}, "health": {}, "folder": {}, "uses": []}, []
         except OSError as exc:
-            return {"apps": {}, "health": {}, "folder": {}}, ["apps.conf not readable: %s" % (exc.strerror or exc)]
+            return {"apps": {}, "health": {}, "folder": {}, "uses": []}, ["apps.conf not readable: %s" % (exc.strerror or exc)]
         return parse_conf(text)
 
-    def read_serve(self) -> list[dict]:
+    def read_ports(self) -> dict:
         try:
-            return json.loads(self.ports_file.read_text(encoding="utf-8")).get("serve") or []
-        except (OSError, ValueError, AttributeError):
-            return []
+            data = json.loads(self.ports_file.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def read_serve(self) -> list[dict]:
+        return self.read_ports().get("serve") or []
+
+    def read_routes(self) -> dict:
+        """The Cloudflare routes the owner declared in network.conf (D48), as the ports helper read them."""
+        r = self.read_ports().get("routes")
+        return r if isinstance(r, dict) else {"declared": False, "items": []}
 
     def _cmd(self, name: str, args=()) -> str | None:
         try:
@@ -383,7 +400,10 @@ class AppsCollector:
         props = {b.get("Id"): b for b in parse_show_blocks(self._cmd("service-show", units) or "") if b.get("Id")}
         packages = parse_packages(self._cmd("packages") or "")
         listens = {u["unit"]: u.get("listens") or [] for u in (services or {}).get("units", [])}
-        serve = self.read_serve()
+        ports = self.read_ports()
+        serve = ports.get("serve") or []
+        routes = (ports.get("routes") or {}) if isinstance(ports.get("routes"), dict) else {}
+        conns = ports.get("connections") or []
         rows = []
         for unit, label, kind, pkgs in HOST_SERVICES:
             p = props.get(unit) or {}
@@ -394,11 +414,15 @@ class AppsCollector:
             used_by = []
             note = None
             if unit == "tailscaled.service":
-                used_by = [a["name"] for a in apps if any(x["scope"] in ("tailnet", "public") for x in a["reached"])]
+                used_by = [a["name"] for a in apps if any(x["scope"] in ("tailnet", "public") and x.get("via") != "cloudflare"
+                                                          for x in a["reached"])]
                 funnel = sum(1 for e in serve if e.get("funnel"))
                 note = "%d serve entries%s" % (len(serve), " · %d on funnel" % funnel if funnel else "")
             elif unit == "cloudflared.service":
-                note = "tunnels are shown on Network (S5)"
+                used_by = [a["name"] for a in apps if any(x.get("via") == "cloudflare" for x in a["reached"])]
+                n = len(routes.get("items") or [])
+                c = sum(1 for x in conns if x.get("unit") == unit)
+                note = ("%d route%s declared" % (n, "" if n == 1 else "s") if routes.get("declared") else "no routes declared (network.conf)")                     + " · %d connection%s" % (c, "" if c == 1 else "s")
             rows.append({
                 "unit": unit, "name": base(unit), "label": label, "kind": kind,
                 "active": p.get("ActiveState"), "sub": p.get("SubState"),
@@ -424,6 +448,7 @@ class AppsCollector:
                      | {base(u) for units in conf["apps"].values() for u in units if u + ".service" in by_unit})
         groups = group(own, sv.get("timers", []), conf)
         timers = {t["timer"]: t for t in sv.get("timers", [])}
+        routes = [r for r in (self.read_routes().get("items") or []) if r.get("port") and (r.get("host") or "") in LOCAL_NAMES]
         apps = []
         for name, g in sorted(groups.items()):
             services = []
@@ -443,6 +468,13 @@ class AppsCollector:
                 for p in s["listens"]:
                     if p not in reached:
                         reached.append(p)
+            # D52 (answers Q-S4-1): a declared Cloudflare route whose local target is one of the app's ports.
+            local_ports = {p["port"] for s in services for p in s["listens"] if p.get("proto") == "tcp" and p.get("scope") in ("localhost", "all")}
+            for r in routes:
+                if r["port"] in local_ports:
+                    tag = {"proto": "https", "address": r["hostname"] + r.get("path", ""), "port": r["port"], "scope": "public", "via": "cloudflare"}
+                    if tag not in reached:
+                        reached.append(tag)
             app_dbs = [{"name": d["name"], "size": (d.get("size") or 0) + (d.get("wal_size") or 0)}
                        for d in dbs if not d.get("gone") and (d.get("app") == name or d.get("in_use_by") in g["services"])]
             hp = conf["health"].get(name, "") if name in conf["health"] else ""

@@ -17,7 +17,7 @@ const TABS = ['list', 'deploys'];
 const SCOPE = {
   localhost: { cls: 't-loc', label: (p) => `${p.address || '127.0.0.1'}:${p.port}` },
   tailnet: { cls: 't-tail', label: (p) => (p.proto === 'https' ? `tailnet :${p.port}` : `${p.address}:${p.port}`) },
-  public: { cls: 't-pub', label: (p) => `funnel :${p.port}` },
+  public: { cls: 't-pub', label: (p) => (p.via === 'cloudflare' ? `cloudflare ${p.address}` : `funnel :${p.port}`) },
   all: { cls: 't-lan', label: (p) => `*:${p.port}${p.proto === 'udp' ? '/udp' : ''}` },
   lan: { cls: 't-lan', label: (p) => `${p.address}:${p.port}` },
 };
@@ -216,7 +216,7 @@ function draw() {
       kpi('Running', c.running, stopped.length ? `not running: ${stopped.join(', ')}` : 'all running', stopped.length ? 'bad' : ''),
       kpi('Health', c.health_bad ? `${c.health_bad} bad` : c.health_slow ? `${c.health_slow} slow` : 'ok', slow.join(', ') || 'every check answered', healthLevel),
       kpi('Deploys 7 d', c.deploys_7d, last ? `last: ${last.app} ${ago((Date.now() - Date.parse(last.at)) / 1000)}` : 'none in 30 days'),
-      kpi('Public', c.public, pub.join(', ') || 'none on funnel')),
+      kpi('Public', c.public, pub.join(', ') || 'none on funnel or Cloudflare')),
     tab === 'list' ? viewButtons([
       { key: 'all', label: 'Yours', count: snap.apps.length },
       { key: 'problem', label: 'Problems', count: c.problems },

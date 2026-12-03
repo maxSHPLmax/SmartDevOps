@@ -12,9 +12,14 @@
 #     health <app> off
 #   read version and deploys from another folder (an app that runs from a copy of its repo):
 #     folder <app> /path/to/repo
+#   name an outside service the app uses (Network page, D47); the ports helper looks the name up once an
+#   hour and the board shows whether the app is connected to it. The service itself is never called:
+#     uses <app> <name> <host>[:<port>]
 #
 # Examples (synthetic, replace with your own):
 # app notes = notes-api notes-worker notes-sync.timer
 # health notes /status
 # health app-two off
 # folder app-three /srv/app-three-repo
+# uses notes Payment API api.pay.example.com:443
+# uses app-two Broker 192.168.1.20:1883

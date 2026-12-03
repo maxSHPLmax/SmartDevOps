@@ -13,11 +13,11 @@ from .config import ConfigError, load
 from .store import Store
 
 
-def build_app(config, collector=None, services=None, databases=None, apps=None, start=False):
+def build_app(config, collector=None, services=None, databases=None, apps=None, network=None, start=False):
     """Build the app with every unit's routes. Later units hook in here."""
     import os
 
-    from . import collect_apps, collect_databases, collect_host, collect_services
+    from . import collect_apps, collect_databases, collect_host, collect_network, collect_services
     from .web import App
 
     store = Store(config.db_path)
@@ -49,12 +49,27 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
                                           conf_file=config.apps_conf, ports_file=config.ports_file)
     app.apps = apps
 
+    # S5: network (entry points, connections, outside services) from the ports helper's file
+    if network is None:
+        network = collect_network.NetworkCollector(store, own_units=config.own_units, ports_file=config.ports_file)
+    app.network = network
+
     def overview_payload():
         data = collect_host.overview(store)
         view = collect_services.services_view(store)
         dbv = collect_databases.databases_view(store)
         apv = collect_apps.apps_view(store)
-        extra = collect_apps.attention(apv) + collect_databases.attention(dbv)
+        nwv = collect_network.network_view(store)
+        extra = collect_network.attention(nwv) + collect_apps.attention(apv) + collect_databases.attention(dbv)
+        if nwv.get("snapshot"):
+            live = [e for e in nwv["snapshot"]["entries"] if not e.get("gone")]
+            rank = lambda e: (not e.get("new"), {"public": 0, "lan": 1, "tailnet": 2}.get(e["reach"], 3),
+                              e.get("level") != "bad", e["entry"])
+            data["network"] = {"counts": nwv["counts"],
+                               "top": [{"entry": e["entry"], "kind": e["kind"], "reach": e["reach"], "app": e.get("app"),
+                                        "new": e["new"], "level": e.get("level"),
+                                        "answer": (e.get("answer") or {}).get("level")}
+                                       for e in sorted([e for e in live if e["reach"] != "tailnet" or e.get("new")], key=rank)[:4]]}
         if apv.get("snapshot"):
             rank = lambda a: (not a["problems"], a["name"])
             data["apps"] = {"counts": apv["counts"],
@@ -87,12 +102,14 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
     app.get("/api/services", lambda r: (200, collect_services.services_view(store)))
     app.get("/api/databases", lambda r: (200, collect_databases.databases_view(store)))
     app.get("/api/apps", lambda r: (200, collect_apps.apps_view(store)))
+    app.get("/api/network", lambda r: (200, collect_network.network_view(store)))
 
     def refresh(_r):
         ran = collector.refresh()
         services.refresh(request_ports=True)     # the request file also starts the databases helper
         databases.refresh()
         apps.refresh()
+        network.refresh()        # reads the current ports file; the helper's fresh one is picked up when written
         return 200, {"ran": ran, **overview_payload()}
 
     app.post("/api/refresh", refresh)
@@ -101,6 +118,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         services.start()
         databases.start()
         apps.start()
+        network.start()
     return app
 
 

@@ -1,6 +1,6 @@
 # Unit UI-1: the DMCockpit look on every page
 
-**Status: waiting for "please implement"** (mock 03 approved by the owner, "looks good", 3 Dec 2026, D30)
+**Status: approved for build** (owner: "please implement UI-1", 3 Dec 2026; mock 03 approved, D30)
 
 Depends on: S0, S1, S2 (and the fix branch `unit/s2-check-fix`)
 Kind: front end only

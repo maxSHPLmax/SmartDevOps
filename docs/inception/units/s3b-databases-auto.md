@@ -1,6 +1,6 @@
 # Unit S3b: databases found automatically
 
-**Status: waiting for "please implement"** (mock 05 approved, D36, 3 Dec 2026)
+**Status: approved for build** (owner: "please implement S3b", 3 Dec 2026; mock 05 approved, D36)
 
 Depends on: S3
 Kind: root helper, collector and front end

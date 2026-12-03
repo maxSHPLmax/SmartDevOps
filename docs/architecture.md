@@ -10,6 +10,7 @@ Read-only board of the Pi it runs on. Python 3.11+ standard library, SQLite, pla
 | HTTP server | `ThreadingHTTPServer` on loopback only (`config.py` refuses any other address). Published to the tailnet by `tailscale serve`; never on funnel. |
 | `smartdevops-backup.timer` | Daily 03:10, `python3 -m smartdevops backup`: SQLite backup API from a read-only connection, integrity check, keeps 14 copies on the backup stick; fails if the folder is missing (stick not mounted). |
 | `smartdevops-ports.service` | S2 ports helper, root oneshot: `python3 -m smartdevops.ports_helper`. Hardened (`ProtectSystem=strict`, `ProtectHome=read-only`, `NoNewPrivileges`, `PrivateTmp`, `UMask=0027`); writes only `/var/lib/smartdevops-ports` (mode 0750, group `smartdevops`). Started hourly by `smartdevops-ports.timer` and on Refresh by `smartdevops-ports.path`, which watches `/var/lib/smartdevops/ports.request` (the app touches it). The app never runs anything as root. |
+| `smartdevops-dbs.service` | S3 databases helper, root oneshot: `python3 -m smartdevops.db_helper`. Same hardening as the ports helper plus `PrivateNetwork`, `RestrictAddressFamilies=AF_UNIX`, `Nice=10`, idle I/O; writes only `/var/lib/smartdevops-dbs` (mode 0750, group `smartdevops`). Reads the list `/etc/smartdevops/databases.conf`. Started hourly by `smartdevops-dbs.timer` and on Refresh by `smartdevops-dbs.path`, which watches the same request file as the ports helper. |
 | `/usr/local/bin/smartdevops-set-password` | Root-only wrapper that runs `set-password` as the service user. |
 
 ## Modules (`server/smartdevops/`)
@@ -25,6 +26,8 @@ Read-only board of the Pi it runs on. Python 3.11+ standard library, SQLite, pla
 | `backup.py` | The daily copy of the store. |
 | `collect_host.py` | S1 collector `host`: health of the Pi (see below). |
 | `collect_services.py` | S2 collector `services`: units, restarts, memory, timers, merged with the ports file (see below). |
+| `collect_databases.py` | S3 collector `databases`: reads `dbs.json`, marks structure changes, samples sizes, works out problems (see below). |
+| `db_helper.py` | S3 root helper: metadata of the listed SQLite files, backup folders and not-listed files, written atomically to `dbs.json`. |
 | `ports_helper.py` | S2 root helper: listening sockets with owner process and unit, `tailscale serve` entries, crontab line counts, written atomically to `ports.json`. |
 | `__main__.py` | `serve`, `migrate`, `set-password`, `backup`, `version`. |
 
@@ -79,6 +82,23 @@ The ports helper (`ports_helper.py`, own allow-list `HELPER_ALLOWED`: `ss -ltunp
 
 API: `GET /api/services` (snapshot with units, timers, cron counts, ports file state; counts; snapshot age), masked. `POST /api/refresh` also runs `services` and touches the ports request file. `/api/overview` gains `services` (counts and up to four units, failed and restarted first) for the overview tile.
 
+## Collector `databases` (S3)
+
+The root helper (`db_helper.py`, D33) parses the list (D34: `name app path backup|-`, `ignore <path>`, `#` comments; bad lines are reported, not fatal). Per database it reads:
+
+- the size of the file and of its `-wal` file, and its change time;
+- after opening it with `file:<path>?mode=ro` (never `immutable=1`) and `PRAGMA query_only = 1`: `page_size`, `page_count`, `journal_mode`, `encoding`, `user_version`;
+- the schema from `sqlite_master` (tables and views with their `CREATE` text), `table_info`, `index_list`, `index_info` and `foreign_key_list` per table;
+- `SELECT COUNT(*)` per table under a 5 s limit ("too slow" past it), and `MAX(version)` (or `version_num`, `id`, `name`) of a known version table (`schema_version`, `alembic_version`, `migrations`, `__migrations`, `schema_migrations`);
+- `PRAGMA quick_check` under a 30 s limit (a progress handler interrupts the statement);
+- in the backup folder: the number of files and the newest file's name, size and time.
+
+It never reads rows. A WAL-mode file whose `-wal` or `-shm` file is missing (its app is stopped) is not opened, because SQLite creates those files even on a read-only open; the page says so. The helper also lists files ending in `.db`, `.sqlite` or `.sqlite3` in the folders of listed files (not recursive) that are neither listed nor ignored, with a hint (empty file, looks like a copy, not changed for 90 days or more). The whole result passes `mask_obj` and is written atomically to `dbs.json` (mode 0640).
+
+The collector (non-root) checks the file every 60 s and runs when it changed or an hour has passed, and on Refresh (at most once per 30 s), D26. Snapshot kind `databases` (only the latest kept); samples `dbsize:<name>` (file plus WAL) for the 7-day growth. A table that is new, or whose columns were added, dropped or changed (type, not null, default, key), gets `changed_at`; changed columns get `changed`. Marks are carried forward for 30 days. Problems per database: file missing, cannot read, integrity not ok, backup folder unreadable, no copy found, newest copy older than 26 hours. Each problem is a "Needs a look" item (missing, unreadable or integrity: bad; backups: warning).
+
+API: `GET /api/databases` (snapshot with databases, not-listed files and the helper state; growth and problems per database; counts; age), masked. `POST /api/refresh` also runs `databases`; the request file it touches starts the helper, whose result arrives within a minute. `/api/overview` gains `databases` (counts and up to four databases, problems first) for the overview tile.
+
 ## Front end (`web/`)
 
 One page shell (`index.html`) and a sign-in page, ES modules without a build step. The look is DMCockpit's look A (mock 03, D30, unit UI-1): top bar (logo, host, snapshot age, Refresh, theme, sign-out), an icon rail with labels that becomes the bottom bar under 760 px, light grey or dark page with white or dark panels, 13 px text. Dark by default; the theme choice is kept in `localStorage` (`sdo-theme`).
@@ -90,8 +110,9 @@ One page shell (`index.html`) and a sign-in page, ES modules without a build ste
 | `table.js` | Data table: header with separators, fixed layout with ellipsis, a Columns menu (show or hide; the first column always shown; Reset), widths by dragging a header edge, order by dragging a header. Kept per table in `localStorage` under `sdo.cols.<table>` (hidden, order, widths). Its own delegated listeners use `data-tbl`, `data-colcheck` and `data-grip`; Escape closes the menu. |
 | `tabs.js` | View buttons (`data-act="view"`) and folder tabs with counts and a "!" mark; tabs are links, so Back and reload keep them. |
 | `pages.js` | Page registry; each unit replaces its placeholder. |
-| `overview.js` | S1: banner, six health cards with inline SVG sparklines, "Needs a look", Services tile, placeholder tiles for S3 to S6; polls every 60 s. |
+| `overview.js` | S1: banner, six health cards with inline SVG sparklines, "Needs a look", Services and Databases tiles, placeholder tiles for S4 to S6; polls every 60 s. |
 | `services.js` | S2: KPI tiles; view buttons All services, Problems, Yours, System; tabs Services (table and detail panel), Timers and cron, Ports (one row per listening socket of a known service, with the `tailscale serve` port that publishes it). Memory and Runs as are hidden by default. Cards instead of tables under 760 px. |
+| `databases.js` | S3: KPI tiles; view buttons All, Problems, With backup, No backup; tabs Databases (table and detail panel with row counts), Structure (database picker, table list with row counts and change marks, columns with type, key, not null, default and references, indexes, the `CREATE` text), Backups, Not listed. Re-reads 70 s after Refresh. |
 | `app.css` | Tokens and components of mock 03. |
 
 `tests/test_frontend.py` checks that no HTML file has an inline handler, inline script or style attribute, and that no script parses HTML (`innerHTML` and the like) or sets `on*` properties.

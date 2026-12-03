@@ -23,6 +23,7 @@ class Config:
     web_dir: Path = Path(__file__).resolve().parents[2] / "web"
     own_units: tuple[str, ...] = ()
     ports_file: Path = Path("/var/lib/smartdevops-ports/ports.json")
+    dbs_file: Path = Path("/var/lib/smartdevops-dbs/dbs.json")
 
     @property
     def db_path(self) -> Path:
@@ -66,6 +67,9 @@ def load(env: dict | None = None) -> Config:
     ports = env.get("SDO_PORTS_FILE", "").strip()
     if ports:
         kw["ports_file"] = Path(ports)
+    dbs = env.get("SDO_DBS_FILE", "").strip()
+    if dbs:
+        kw["dbs_file"] = Path(dbs)
     web = env.get("SDO_WEB_DIR", "").strip()
     if web:
         kw["web_dir"] = Path(web)

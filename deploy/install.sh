@@ -86,6 +86,14 @@ if [ "$DRY" = 0 ] && ! systemctl is-active --quiet smartdevops 2>/dev/null; then
   fi
 fi
 
+say "Databases list $ETC/databases.conf"
+if [ -f "$ETC/databases.conf" ]; then
+  echo "    keeping the existing file"
+else
+  run install -m 0640 -o root -g smartdevops "$HERE/databases.conf.example" "$ETC/databases.conf"
+  echo "    created from the example: add your databases with  sudo nano $ETC/databases.conf"
+fi
+
 say "Backup folder"
 if [ -n "$EFFBACKUP" ]; then
   PARENT="$(dirname "$EFFBACKUP")"
@@ -114,7 +122,7 @@ fi
 
 say "systemd units and the set-password command"
 for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer \
-         smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path; do
+         smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path          smartdevops-dbs.service smartdevops-dbs.timer smartdevops-dbs.path; do
   run install -m 0644 "$HERE/$f" "$UNITS/$f"
 done
 if [ "$DRY" = 1 ]; then
@@ -143,6 +151,9 @@ if [ "$START" = 1 ]; then
   # Ports helper (root, read-only, D24): hourly, and on Refresh through the .path unit.
   run systemctl enable --now smartdevops-ports.timer smartdevops-ports.path
   run systemctl start smartdevops-ports.service || echo "    the ports helper failed once: see journalctl -u smartdevops-ports"
+  # Databases helper (root, read-only, D33): hourly, and on Refresh through its own .path unit.
+  run systemctl enable --now smartdevops-dbs.timer smartdevops-dbs.path
+  run systemctl start smartdevops-dbs.service || echo "    the databases helper failed once: see journalctl -u smartdevops-dbs"
   run rm -rf "$APP/server.old" "$APP/web.old"
 fi
 

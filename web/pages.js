@@ -1,5 +1,6 @@
 // Page registry. Each unit replaces its placeholder with a real page module.
 import { h } from './dom.js';
+import { databases } from './databases.js';
 import { overview } from './overview.js';
 import { services } from './services.js';
 
@@ -26,7 +27,7 @@ const more = {
 export const pages = {
   overview,
   services,
-  databases: placeholder('Databases', 'S3'),
+  databases,
   apps: placeholder('Apps', 'S4'),
   network: placeholder('Network', 'S5'),
   logs: placeholder('Logs', 'S6'),

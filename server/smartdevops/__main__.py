@@ -13,11 +13,11 @@ from .config import ConfigError, load
 from .store import Store
 
 
-def build_app(config, collector=None, services=None, start=False):
+def build_app(config, collector=None, services=None, databases=None, start=False):
     """Build the app with every unit's routes. Later units hook in here."""
     import os
 
-    from . import collect_host, collect_services
+    from . import collect_databases, collect_host, collect_services
     from .web import App
 
     store = Store(config.db_path)
@@ -38,16 +38,31 @@ def build_app(config, collector=None, services=None, start=False):
             store, own_units=config.own_units, ports_file=config.ports_file, ports_request=config.ports_request)
     app.services = services
 
+    # S3: databases (the root helper writes the file; the Refresh request file starts it too)
+    if databases is None:
+        databases = collect_databases.DatabasesCollector(store, dbs_file=config.dbs_file)
+    app.databases = databases
+
     def overview_payload():
         data = collect_host.overview(store)
         view = collect_services.services_view(store)
+        dbv = collect_databases.databases_view(store)
+        extra = collect_databases.attention(dbv)
+        if dbv.get("snapshot"):
+            dbs = dbv["snapshot"]["databases"]
+            data["databases"] = {"counts": dbv["counts"],
+                                 "top": [{"name": d["name"], "app": d["app"], "size": (d.get("size") or 0) + (d.get("wal_size") or 0),
+                                          "problems": d["problems"]}
+                                         for d in sorted(dbs, key=lambda d: (not d["problems"], -((d.get("size") or 0))))[:4]]}
         if view.get("snapshot"):
-            extra = collect_services.attention(view)
+            extra = collect_services.attention(view) + extra
+        if extra:
             data["attention"] = sorted(data.get("attention", []) + extra,
                                        key=lambda i: {"bad": 0, "warn": 1}.get(i["level"], 2))
             if data.get("status") not in (None, "unknown"):
                 levels = {i["level"] for i in data["attention"]}
                 data["status"] = "bad" if "bad" in levels else "warn" if levels else "ok"
+        if view.get("snapshot"):
             units = view["snapshot"]["units"]
             rank = lambda u: (u["active"] != "failed", -u.get("restarts_24h", 0), not u["own"], u["name"])
             data["services"] = {"counts": view["counts"],
@@ -57,16 +72,19 @@ def build_app(config, collector=None, services=None, start=False):
 
     app.get("/api/overview", lambda r: (200, overview_payload()))
     app.get("/api/services", lambda r: (200, collect_services.services_view(store)))
+    app.get("/api/databases", lambda r: (200, collect_databases.databases_view(store)))
 
     def refresh(_r):
         ran = collector.refresh()
-        services.refresh(request_ports=True)
+        services.refresh(request_ports=True)     # the request file also starts the databases helper
+        databases.refresh()
         return 200, {"ran": ran, **overview_payload()}
 
     app.post("/api/refresh", refresh)
     if start:
         collector.start()
         services.start()
+        databases.start()
     return app
 
 

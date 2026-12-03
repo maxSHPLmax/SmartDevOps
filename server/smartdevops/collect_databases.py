@@ -1,0 +1,259 @@
+"""Collector `databases` (S3, US3): reads the file written by the root databases helper (db_helper.py).
+
+Non-root. About hourly and on Refresh (D26). Stores a masked snapshot (`kind = 'databases'`), samples
+`dbsize:<name>` for the 7-day growth, and marks tables and columns whose structure changed, keeping the
+mark for 30 days.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+
+from .mask import mask_obj
+from .store import Store, iso, utcnow
+
+INTERVAL_SECONDS = 3600
+WATCH_SECONDS = 60          # the helper file is checked this often, so a Refresh run shows up within a minute
+REFRESH_MIN_SECONDS = 30
+KEEP_DAYS = 30
+BACKUP_WARN_HOURS = 26
+
+log = logging.getLogger("smartdevops.databases")
+
+
+def _parse(ts: str | None) -> datetime | None:
+    if not ts:
+        return None
+    try:
+        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _sig(col: dict) -> list:
+    return [col.get("type"), col.get("notnull"), col.get("default"), col.get("pk")]
+
+
+def mark_changes(new: list[dict], old: list[dict] | None, taken: str, now: datetime) -> None:
+    """Sets `changed_at` on a table (and `changed` on its new or changed columns) that differs from the
+    previous snapshot; an earlier mark is carried forward for KEEP_DAYS."""
+    if old is None:
+        return
+    old_db = {d["name"]: d for d in old}
+    cutoff = now - timedelta(days=KEEP_DAYS)
+    for db in new:
+        prev = old_db.get(db["name"])
+        if not prev or not prev.get("tables"):
+            continue
+        prev_t = {t["name"]: t for t in prev["tables"]}
+        for t in db.get("tables") or []:
+            p = prev_t.get(t["name"])
+            prev_cols = {c["name"]: c for c in (p or {}).get("columns", [])}
+            changed = p is None
+            for c in t.get("columns", []):
+                pc = prev_cols.get(c["name"])
+                if p is not None and (pc is None or _sig(pc) != _sig(c)):
+                    c["changed"] = True
+                    changed = True
+                elif pc and pc.get("changed") and _parse(p.get("changed_at")) and _parse(p["changed_at"]) > cutoff:
+                    c["changed"] = True
+            if p is not None and set(prev_cols) - {c["name"] for c in t.get("columns", [])}:
+                changed = True            # a column was dropped
+            if changed:
+                t["changed_at"] = taken
+            elif p and p.get("changed_at") and (_parse(p["changed_at"]) or cutoff) > cutoff:
+                t["changed_at"] = p["changed_at"]
+
+
+@dataclass
+class DatabasesCollector:
+    store: Store
+    dbs_file: Path = Path("/var/lib/smartdevops-dbs/dbs.json")
+    now: Callable[[], datetime] = utcnow
+    monotonic: Callable[[], float] = time.monotonic
+    last_run: float = 0.0
+    seen_mtime: float | None = None
+
+    def __post_init__(self):
+        self.lock = threading.Lock()
+
+    def _mtime(self) -> float | None:
+        try:
+            return self.dbs_file.stat().st_mtime
+        except OSError:
+            return None
+
+    def read_file(self) -> dict:
+        try:
+            data = json.loads(self.dbs_file.read_text(encoding="utf-8"))
+            written = _parse(data["written_at"])
+            data["age_s"] = int((self.now() - written).total_seconds()) if written else None
+            data["ok"] = isinstance(data.get("databases"), list)
+            return data
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"ok": False, "databases": [], "not_listed": [], "errors": ["helper file missing or unreadable"], "age_s": None}
+
+    def _previous(self) -> list[dict] | None:
+        conn = self.store.open()
+        try:
+            row = conn.execute("SELECT json FROM snapshot WHERE kind = 'databases' ORDER BY id DESC LIMIT 1").fetchone()
+        finally:
+            conn.close()
+        return json.loads(row[0]).get("databases") if row else None
+
+    def run_once(self) -> dict:
+        self.seen_mtime = self._mtime()
+        data = self.read_file()
+        now = self.now()
+        taken = iso(now)
+        snap = mask_obj({
+            "databases": data.get("databases") or [],
+            "not_listed": data.get("not_listed") or [],
+            "helper": {"ok": data["ok"], "age_s": data.get("age_s"), "written_at": data.get("written_at"),
+                       "errors": data.get("errors") or []},
+        })
+        mark_changes(snap["databases"], self._previous(), taken, now)
+        samples = [(taken, "dbsize:" + d["name"], float((d.get("size") or 0) + (d.get("wal_size") or 0)))
+                   for d in snap["databases"] if d.get("exists")]
+        cutoff = iso(now - timedelta(days=KEEP_DAYS))
+        with self.store.lock:
+            conn = self.store.open()
+            try:
+                cur = conn.execute("INSERT INTO snapshot (taken_at, kind, json) VALUES (?, 'databases', ?)",
+                                   (taken, json.dumps(snap, separators=(",", ":"))))
+                conn.executemany("INSERT INTO sample (taken_at, metric, value) VALUES (?, ?, ?)", samples)
+                conn.execute("DELETE FROM sample WHERE taken_at < ?", (cutoff,))
+                conn.execute("DELETE FROM snapshot WHERE kind = 'databases' AND id < ?", (cur.lastrowid,))
+                conn.commit()
+            finally:
+                conn.close()
+        return snap
+
+    def refresh(self) -> bool:
+        with self.lock:
+            if self.last_run and self.monotonic() - self.last_run < REFRESH_MIN_SECONDS:
+                return False
+            self.run_once()
+            self.last_run = self.monotonic()
+            return True
+
+    def due(self) -> bool:
+        """True when the helper wrote a new file since the last run, or an hour has passed."""
+        if not self.last_run or self.monotonic() - self.last_run >= INTERVAL_SECONDS:
+            return True
+        m = self._mtime()
+        return m is not None and m != self.seen_mtime
+
+    def tick(self) -> bool:
+        with self.lock:
+            if not self.due():
+                return False
+            self.run_once()
+            self.last_run = self.monotonic()
+            return True
+
+    def start(self) -> threading.Thread:
+        def loop():
+            while True:
+                try:
+                    self.tick()
+                except Exception:
+                    log.exception("databases collection failed")
+                time.sleep(WATCH_SECONDS)
+
+        t = threading.Thread(target=loop, name="collect-databases", daemon=True)
+        t.start()
+        return t
+
+
+# ---- reading for the API --------------------------------------------------------------------
+
+def growth_7d(store: Store, now: datetime) -> dict[str, float]:
+    since = iso(now - timedelta(days=7))
+    conn = store.open()
+    try:
+        rows = conn.execute(
+            "SELECT metric, value FROM sample WHERE metric LIKE 'dbsize:%' AND taken_at >= ? ORDER BY taken_at",
+            (since,)).fetchall()
+    finally:
+        conn.close()
+    first: dict[str, float] = {}
+    last: dict[str, float] = {}
+    for metric, value in rows:
+        name = metric.split(":", 1)[1]
+        first.setdefault(name, value)
+        last[name] = value
+    return {k: last[k] - first[k] for k in last}
+
+
+def problems(db: dict, now: datetime) -> list[str]:
+    out = []
+    if not db.get("exists"):
+        out.append("file missing" if db.get("error") == "missing" else "cannot read: %s" % (db.get("error") or "?"))
+    elif db.get("error"):
+        out.append("cannot read: %s" % db["error"])
+    if db.get("integrity") not in (None, "ok", "too slow"):
+        out.append("integrity: %s" % db["integrity"])
+    b = db.get("backup")
+    if b:
+        latest = _parse(((b.get("latest") or {}).get("mtime")))
+        if b.get("error"):
+            out.append("backup folder: %s" % b["error"])
+        elif latest is None:
+            out.append("no backup copy found")
+        elif now - latest > timedelta(hours=BACKUP_WARN_HOURS):
+            out.append("last backup %d h ago" % ((now - latest).total_seconds() // 3600))
+    return out
+
+
+def databases_view(store: Store, now: datetime | None = None) -> dict:
+    now = now or utcnow()
+    conn = store.open()
+    try:
+        row = conn.execute("SELECT taken_at, json FROM snapshot WHERE kind = 'databases' ORDER BY id DESC LIMIT 1").fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {"snapshot": None}
+    snap = json.loads(row[1])
+    grow = growth_7d(store, now)
+    for d in snap["databases"]:
+        d["growth_7d"] = grow.get(d["name"])
+        d["problems"] = problems(d, now)
+    dbs = snap["databases"]
+    taken = _parse(row[0])
+    return {
+        "snapshot": snap,
+        "taken_at": row[0],
+        "age_s": int((now - taken).total_seconds()) if taken else None,
+        "counts": {
+            "databases": len(dbs),
+            "apps": len({d["app"] for d in dbs}),
+            "size": sum((d.get("size") or 0) + (d.get("wal_size") or 0) for d in dbs),
+            "growth_7d": sum(v for v in grow.values() if v is not None),
+            "integrity_ok": sum(1 for d in dbs if d.get("integrity") == "ok"),
+            "problems": sum(1 for d in dbs if d["problems"]),
+            "with_backup": sum(1 for d in dbs if d.get("backup")),
+            "backup_old": sum(1 for d in dbs if any(p.startswith(("last backup", "no backup copy")) for p in d["problems"])),
+            "not_listed": len(snap["not_listed"]),
+        },
+    }
+
+
+def attention(view: dict) -> list[dict]:
+    items = []
+    snap = view.get("snapshot")
+    if not snap:
+        return items
+    for d in snap["databases"]:
+        for p in d.get("problems", []):
+            bad = p.startswith(("file missing", "integrity", "cannot read"))
+            items.append({"level": "bad" if bad else "warn", "area": "Databases", "title": "%s: %s" % (d["name"], p),
+                          "why": "app %s" % d["app"]})
+    return items

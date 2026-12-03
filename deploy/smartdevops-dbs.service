@@ -1,0 +1,26 @@
+[Unit]
+Description=SmartDevOps databases helper (root, read-only): sizes, schema and checks of the listed SQLite files
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=root
+Group=smartdevops
+Environment=PYTHONPATH=/opt/smartdevops/server
+Environment=SDO_DBS_DIR=/var/lib/smartdevops-dbs
+Environment=SDO_DBS_CONF=/etc/smartdevops/databases.conf
+ExecStart=/usr/bin/python3 -m smartdevops.db_helper
+StateDirectory=smartdevops-dbs
+StateDirectoryMode=0750
+UMask=0027
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX

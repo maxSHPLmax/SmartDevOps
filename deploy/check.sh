@@ -17,3 +17,7 @@ echo "== Backup";    systemctl list-timers smartdevops-backup.timer --no-pager -
 echo "== Ports helper"; systemctl list-timers smartdevops-ports.timer --no-pager --no-legend
                      systemctl show smartdevops-ports --property=Result,ExecMainExitTimestamp --no-pager
                      ls -l /var/lib/smartdevops-ports/ports.json 2>/dev/null || echo "no ports.json yet"
+echo "== Databases helper"; systemctl list-timers smartdevops-dbs.timer --no-pager --no-legend
+                     systemctl show smartdevops-dbs --property=Result,ExecMainExitTimestamp --no-pager
+                     journalctl -u smartdevops-dbs -n 20 -o cat --no-pager 2>/dev/null | grep -E '^dbs.json' | tail -1 | grep . || echo "no run logged yet"
+                     [ -f "$ETC/databases.conf" ] && echo "list: $(grep -cvE '^[[:space:]]*(#|$|ignore )' "$ETC/databases.conf") databases" || echo "no list at $ETC/databases.conf"

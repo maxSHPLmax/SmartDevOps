@@ -109,7 +109,7 @@ function banner(d) {
 }
 
 function attentionCard(items) {
-  const pill = { Services: 'p-bad', Backup: 'p-warn', Disk: 'p-warn', Pi: 'p-warn' };
+  const pill = { Services: 'p-bad', Backup: 'p-warn', Disk: 'p-warn', Pi: 'p-warn', Databases: 'p-warn' };
   return h('div', { class: 'card attn span2' },
     h('div', { class: 'area-h' }, h('h2', { text: 'Needs a look' }), h('span', { class: `pill ${items.length ? 'p-warn' : 'p-ok'}`, text: String(items.length) })),
     items.length
@@ -143,6 +143,24 @@ function servicesTile(sv) {
           : h('span', { class: 'meta hide-s', text: since(u.since) }))))));
 }
 
+const dbLevel = (d) => (!d.problems.length ? 'ok'
+  : d.problems.some((p) => /^(file missing|integrity|cannot read)/.test(p)) ? 'bad' : 'warn');
+
+function databasesTile(db) {
+  if (!db) return tile('Databases', 'the first databases reading', 'databases');
+  const c = db.counts;
+  return h('div', { class: 'card' },
+    h('div', { class: 'area-h' }, h('h2', { text: 'Databases' }), h('a', { class: 'more', href: '#/databases', text: 'All ›' })),
+    h('div', { class: 'counts' },
+      h('span', {}, h('b', { text: String(c.databases) }), 'listed'),
+      h('span', {}, h('b', { text: bytes(c.size) }), 'in total'),
+      h('span', {}, h('b', { text: String(c.problems) }), 'need a look')),
+    h('div', { class: 'rows' }, db.top.map((d) => h('div', { class: 'row' },
+      h('span', { class: `s ${dbLevel(d)}` }), h('span', { class: 'nm', text: d.name }),
+      h('span', { class: 'r' }, d.problems.length ? h('span', { class: `pill p-${dbLevel(d)}`, text: d.problems[0] })
+        : h('span', { class: 'meta hide-s', text: bytes(d.size) }))))));
+}
+
 function fresh(d) {
   const age = d.age_s ?? Infinity;
   els.fresh().hidden = false;
@@ -170,7 +188,7 @@ function draw(d) {
       tile('Exposure', 'S5', 'network'),
       servicesTile(d.services),
       tile('Apps', 'S4', 'apps'),
-      tile('Databases', 'S3', 'databases'),
+      databasesTile(d.databases),
       tile('Latest errors', 'S6', 'logs')),
   );
 }

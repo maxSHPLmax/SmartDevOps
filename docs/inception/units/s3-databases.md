@@ -43,3 +43,6 @@ Query or browse rows (never); database servers (none on the Pi; a later unit if 
 
 ## Open questions
 (Claude Code writes here when the brief has a gap and does not decide it.)
+
+- **Q-S3-1 (builder, 3 Dec 2026): WAL databases of a stopped app.** Testing showed that SQLite creates the `-wal` and `-shm` files when it opens a WAL-mode database read-only and those files are absent (the app is stopped). On the Pi the helper's sandbox (`ProtectSystem=strict`, `ProtectHome=read-only`) should block that, but the brief's read-only rule must not depend on it, so the build does not open such a file and shows "not opened: WAL file without its -wal/-shm files (is the app stopped?)". The other way would be `immutable=1` for exactly that case, which the brief forbids. Owner to decide whether the current behaviour is enough.
+- **Q-S3-2 (builder): readers in WAL mode on the Pi.** When the app runs, its `-shm` file is owned by the app user; the root helper, inside a read-only file system view, opens it read-only. SQLite supports this since 3.22, but it is not verified on the Pi yet. If a database shows "cannot open read-only" there, paste `sudo bash deploy/check.sh` and the journal line of `smartdevops-dbs`.

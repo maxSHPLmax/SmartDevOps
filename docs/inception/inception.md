@@ -50,6 +50,27 @@ The repository is empty apart from these documents. The Pi already runs DMCockpi
 | Q6 | **History:** is the current state enough, or do you want trends (disk, memory, restarts) over days? |
 | Q7 | **Alerts:** a Telegram notice when something is down (counts only, like DMCockpit), now or later? |
 
+### 5.1 Proposed answers (from the owner's repositories, 3 December 2026, not yet confirmed)
+
+Read from the deploy scripts, unit files, crontab copies and architecture documents of the owner's repositories. They describe what *should* run; what really runs on the Pi is not verified yet (see 5.2). Host names, addresses, ports and paths are left out on purpose: this repository is public.
+
+| ID | Proposed answer | Evidence |
+|---|---|---|
+| Q1 | All databases are **SQLite files**, one per app: DMCockpit, GymTracker, the heat pump app (system of record, plus a staging copy), the school-grades dashboard and the Mimika backup server. No PostgreSQL or InfluxDB (the heat pump app rejected both in its ADR-02). Show per file: size, growth, tables with row counts, schema version, integrity-check result, last backup and where it went. | Unit files and env examples of each app; heat pump architecture ADR-02 |
+| Q2 | **Tailscale only.** Two kinds: `tailscale serve` (private to the tailnet: DMCockpit, GymTracker, Mimika) and `tailscale funnel` (public HTTPS on the internet: the heat pump API with bearer tokens, the grades dashboard with a password). The heat pump app runs a funnel watchdog that restarts `tailscaled`. No Cloudflare Tunnel, WireGuard or SSH tunnels found. Show each serve and funnel entry, whether it is **public or private**, its target, and whether the target answers. | Install scripts of each app; heat pump funnel watchdog |
+| Q3 | **Both.** (a) Listening sockets, flagged when bound beyond localhost, and established connections by process. (b) Outside dependencies as a declared list per app (Tauron, Open-Meteo, PVGIS, PSE, Telegram bots, Google Drive, GitHub, Atlassian, Claude, Librus; LAN devices: eBUS adapter, Tapo plug and hub, LG TV, room sensor boards), with their health taken from the apps' own records (last successful import, last backup upload), never by calling the services. | Heat pump architecture interfaces I-01 to I-11; DMCockpit and grades dashboard docs |
+| Q4 | **No Docker** in any repository. Leave Docker out; add it later through a read-only socket proxy only if containers appear. | No match for docker or compose in any repository |
+| Q5 | Six apps: DMCockpit, GymTracker, heat pump API (with staging and the tag-driven autodeploy timer), heat pump door monitor, school-grades dashboard, Mimika backup server; plus `ebusd` as a system service and about ten cron collectors of the heat pump app. Per app: systemd state and since when, restarts, deployed git commit or tag, last deploy time, URL and exposure (serve or funnel), result of its health check. The old heat pump Grafana monitor is probably retired **[TBD]**. | Unit files, timers, crontab copy, install scripts |
+| Q6 | Current state plus **light trends**: disk, memory, CPU temperature, restarts per service and database size, sampled every 5 minutes, kept 30 days. Nothing finer. | Recommendation; SD card wear is the limit |
+| Q7 | **Later**, after S1 to S6. The heat pump app already has a Telegram "system" channel; SmartDevOps should not add a second noisy channel before the board itself is trusted. | Heat pump notification module |
+
+### 5.2 Not determined from the repositories
+
+- What actually runs on the Pi today, and anything not kept in a repository (other system services, the old Grafana monitor, OS version, disk layout).
+- Whether `tailscale serve status` and `tailscale funnel status` can be read by a non-root user.
+- How SmartDevOps can read the heat pump app's database and logs, which live in the owner's home directory, without broad rights (a read-only group or ACL on named files) **[TBD]**.
+- How to list cron jobs without root (the cron entries in the journal are the likely answer) **[TBD]**.
+
 ## 6. User stories (proposed)
 
 | ID | Story |
@@ -83,6 +104,9 @@ Mock order: the shell and the overview page first, then one page per area.
 |---|---|
 | A read right that is too broad (Docker group, root) turns a read-only board into a way to control the Pi. | A3, Q4: own user, least rights, allow-listed commands without a shell. |
 | A secret shown on the page or stored in a snapshot. | A6, hard rule in `CLAUDE.md`, a test that fails on unmasked values in fixtures. |
+| A unit file on the Pi keeps a token in an inline `Environment=` line, so reading a unit's environment (for example `systemctl show`) would expose it. | Never read the environment of a unit; read only named, non-secret properties (allow-list), and mask anyway (A6). |
+| Two apps are published to the internet through Tailscale Funnel; a mistake there is the biggest exposure on the Pi. | The board marks every funnel entry as public, in its own colour, on the overview. |
+| This repository is public on GitHub. | No real host names, addresses, ports, users or paths in any committed file (hard rule in `CLAUDE.md`). |
 | The board slows down the Pi (SD card writes, frequent polling). | Snapshots every few minutes, small history, write to the external drive where possible **[TBD]**. |
 
 ## 9. Gates

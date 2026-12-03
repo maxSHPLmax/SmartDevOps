@@ -1,6 +1,6 @@
 # Unit S0: foundation: repository layout, store, sign-in, web shell, install on the Pi
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "please implement S0 and S1", 3 Dec 2026)
 
 Depends on: none
 Kind: server and front-end

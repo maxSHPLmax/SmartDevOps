@@ -1,3 +1,5 @@
 # Build queue
 > Written by the design session. One unit name per line, in build order: the file name of its brief in docs/inception/units/ without .md.
 > A unit that is not listed is never built. Lines that start with # or > are ignored.
+s0-foundation
+s1-overview

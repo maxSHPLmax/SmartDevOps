@@ -1,6 +1,6 @@
 # Unit S1: overview: health of the Pi and the overview page
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "please implement S0 and S1", 3 Dec 2026)
 
 Depends on: S0
 Kind: server and front-end

@@ -1,6 +1,6 @@
 # Unit S4: Apps and Host pages
 
-**Status: proposed** (mocks 06 and 07 approved by the owner, "looks good", 3 Dec 2026; waiting for "please implement S4")
+**Status: approved for build** (owner: "please implement S4", 3 Dec 2026; mocks 06 and 07 approved, D39 to D43)
 
 Depends on: S2 (services), S3b (databases and their app), the ports helper (listening sockets, Tailscale serve, tunnels)
 Kind: root helper, collector and front end

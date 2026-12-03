@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · DMCockpit look (mock 03)</title>
+<!-- Mock 03: SmartDevOps in the look of DMCockpit (look A, "dense enterprise"): icon rail, top bar, underline tabs,
+     dense tables with columns, panels with a title rule. Shown on the Services page. All data is synthetic. -->
+<style>
+:root{
+  --bg:#eaecef;--surface:#fff;--ink:#1b1f24;--muted:#56606c;--line:#d3d8de;--line2:#b4bcc6;--soft:#f1f3f5;
+  --accent:#1c5ec7;--accent-soft:#e3ebf9;--warn:#855000;--warn-soft:#fbeed2;--bad:#b42318;--bad-soft:#fbe4e1;--ok:#1a7a35;--ok-soft:#e2f2e6;
+  --pub:#6f2fc4;--pub-soft:#e8e6f6;--on-accent:#fff;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  --r-card:6px;--r-chip:3px;--fs:13px;--fs-sm:11.5px;
+}
+:root[data-theme=dark]{
+  --bg:#15171b;--surface:#1e2126;--ink:#e3e6ea;--muted:#98a1ad;--line:#30353c;--line2:#454c55;--soft:#262a30;
+  --accent:#6ea4ff;--accent-soft:#1c2d4d;--warn:#e5b04f;--warn-soft:#35290f;--bad:#ff8f84;--bad-soft:#3b1f1c;--ok:#5fd08a;--ok-soft:#14301f;
+  --pub:#b48cf0;--pub-soft:#25223f;--on-accent:#07162f;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#c9ced5;font:var(--fs)/1.35 var(--font);color:var(--ink)}
+:root[data-theme=dark] body{background:#0b0c0e}
+/* mock controls (not part of the design) */
+.mockbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#111;color:#ddd;font-size:12.5px}
+.mockbar b{color:#fff}.mockbar button{background:#333;color:#eee;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}
+.mockbar button.on{background:#fff;color:#111}
+.frame{margin:16px auto;background:var(--bg);border:1px solid var(--line2);overflow:hidden}
+.frame.wide{width:1280px;height:820px}.frame.phone{width:390px;height:780px;border-radius:18px}
+/* app */
+.app{display:grid;grid-template-columns:80px 1fr;grid-template-rows:44px 1fr;height:100%}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line2)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.logo i{width:24px;height:24px;border-radius:4px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.host{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-chip);padding:1px 6px}
+.sp{flex:1}
+.fresh{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.btn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ico{width:28px;padding:4px 0;text-align:center}
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 0}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;color:var(--muted);font-size:11px;text-decoration:none;border-left:2px solid transparent}
+.rail a span{font-size:16px;line-height:1}
+.rail a.on{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft)}
+.rail .n{font-size:10px;background:var(--warn-soft);color:var(--warn);border-radius:3px;padding:0 4px}
+main{overflow:auto;padding:0 18px 40px}
+.crumb{color:var(--muted);font-size:12px;margin:12px 0 2px}
+.head{display:flex;align-items:flex-end;gap:12px;margin-bottom:10px}
+h1{font-size:18px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px}
+.kpi .k{color:var(--muted);font-size:11.5px}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .v.bad{color:var(--bad)}.kpi .v.warn{color:var(--warn)}
+.kpi .s{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line2);margin-bottom:10px}
+.tabs a{padding:7px 12px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
+.tabs a.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.tabs a em{font-style:normal;font-size:11px;background:var(--soft);border:1px solid var(--line);border-radius:3px;padding:0 5px;margin-left:5px;color:var(--muted)}
+.tabs a em.w{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.filters{display:flex;gap:6px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chip{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:var(--r-chip);padding:2px 8px;font:inherit;font-size:12px;cursor:pointer}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chip b{margin-left:4px}
+.search{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 8px;font:inherit;font-size:12.5px;width:180px;margin-left:auto}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:5px 8px;border-bottom:1px solid var(--line2);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}
+tr.sel td{background:var(--accent-soft)!important;box-shadow:inset 0 0 0 0 var(--accent)}
+tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+.dim{color:var(--muted)}
+.st{display:inline-flex;align-items:center;gap:5px}
+.st i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.st.bad i{background:var(--bad)}.st.warn i{background:var(--warn)}.st.mute i{background:var(--line2)}
+.tag{font-size:11px;border-radius:var(--r-chip);padding:0 5px;border:1px solid transparent;font-family:var(--mono);margin-right:3px}
+.t-loc{background:var(--soft);border-color:var(--line);color:var(--muted)}
+.t-tail{background:var(--accent-soft);color:var(--accent)}
+.t-lan{background:var(--warn-soft);color:var(--warn)}
+.t-pub{background:var(--pub-soft);color:var(--pub)}
+.badge{font-size:11px;border-radius:3px;padding:0 5px;font-weight:600}
+.b-warn{background:var(--warn-soft);color:var(--warn)}.b-bad{background:var(--bad-soft);color:var(--bad)}.b-own{background:var(--accent-soft);color:var(--accent)}.b-sys{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.foot{display:flex;gap:10px;align-items:center;padding:6px 12px;color:var(--muted);font-size:11.5px}
+.kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:5px 8px;padding:10px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}
+.note{color:var(--muted);font-size:11.5px;padding:0 12px 10px}
+.mlist{display:none}
+/* phone */
+.phone .app{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 52px}
+.phone .fresh{font-size:0}.phone .fresh .dot{font-size:12px}
+.phone .rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:0}
+.phone .rail a{border-left:0;border-top:2px solid transparent;flex:1}
+.phone .rail a.on{border-top-color:var(--accent)}
+.phone .rail .hide-p,.phone .hide-p{display:none}
+.phone main{padding:0 10px 20px}
+.phone .kpis{grid-template-columns:1fr 1fr}
+.phone .kpi:last-child{display:none}
+.phone .layout{grid-template-columns:minmax(0,1fr)}
+.phone .tabs{overflow-x:auto}
+.phone .search{width:100%;margin-left:0}
+.phone table{display:none}.phone .mlist{display:block}
+.phone .host{display:none}
+.mrow{padding:8px 12px;border-bottom:1px solid var(--line)}
+.mrow .l1{display:flex;align-items:center;gap:6px;font-weight:600}
+.mrow .l1 .r{margin-left:auto}
+.mrow .l2{color:var(--muted);font-size:12px;margin:2px 0 4px}
+.view{display:none}.view.on{display:block}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <b>Mock 03 · DMCockpit look</b>
+  <span>Screen <button data-size="wide" class="on">Wide 1280</button> <button data-size="phone">Phone 390</button></span>
+  <span>Theme <button data-th="light" class="on">Light</button> <button data-th="dark">Dark</button></span>
+  <span>Tabs: Services, Timers and Ports are clickable. Synthetic data.</span>
+</div>
+
+<div class="frame wide" id="frame">
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>SD</i>SmartDevOps</div>
+    <span class="host">pi-demo · Debian 13 · arm64</span>
+    <span class="sp"></span>
+    <span class="fresh"><span class="dot"></span>Snapshot 4 min ago</span>
+    <button class="btn">↻ Refresh</button>
+    <button class="btn ico" title="Theme">◐</button>
+  </header>
+  <nav class="rail">
+    <a href="#"><span>▦</span>Overview</a>
+    <a href="#" class="on"><span>⚙</span>Services</a>
+    <a href="#"><span>⛁</span>Databases</a>
+    <a href="#" class="hide-p"><span>▣</span>Apps</a>
+    <a href="#"><span>⇄</span>Network</a>
+    <a href="#"><span>≣</span>Logs</a>
+  </nav>
+  <main>
+    <div class="crumb">pi-demo · Services</div>
+    <div class="head"><h1>Services</h1><span class="sub hide-p">systemd services, timers and the ports they listen on</span></div>
+    <section class="kpis">
+      <div class="kpi"><div class="k">Running</div><div class="v">42</div><div class="s">7 yours · 35 system</div></div>
+      <div class="kpi"><div class="k">Failed</div><div class="v bad">1</div><div class="s">app-two</div></div>
+      <div class="kpi"><div class="k">Restarts 24 h</div><div class="v warn">4</div><div class="s">app-one</div></div>
+      <div class="kpi"><div class="k">Timers</div><div class="v">16</div><div class="s">next: job-sync in 12 min</div></div>
+      <div class="kpi"><div class="k">Listen on LAN</div><div class="v">3</div><div class="s">ports open to every interface</div></div>
+    </section>
+
+    <div class="tabs">
+      <a data-tab="svc" class="on">Services<em class="w">2</em></a>
+      <a data-tab="tim">Timers and cron<em>16</em></a>
+      <a data-tab="ports">Ports<em>23</em></a>
+    </div>
+
+    <!-- Services tab -->
+    <div class="view on" id="v-svc">
+    <div class="layout">
+      <div class="panel">
+        <div class="filters">
+          <button class="chip on">All<b>48</b></button><button class="chip">Problems<b>2</b></button>
+          <button class="chip">Yours<b>8</b></button><button class="chip">System<b>40</b></button>
+          <input class="search" placeholder="Filter by name">
+        </div>
+        <table>
+          <colgroup><col style="width:20%"><col style="width:22%"><col style="width:10%"><col style="width:11%"><col style="width:8%"><col style="width:29%"></colgroup>
+          <thead><tr><th>Service ▾</th><th>Description</th><th>State</th><th class="num">Since</th><th class="num">Restarts</th><th>Listens on</th></tr></thead>
+          <tbody>
+            <tr><td><b>app-two</b> <span class="badge b-own">yours</span></td><td class="dim">Second app API</td><td><span class="st bad"><i></i>failed</span></td><td class="num mono">2 h</td><td class="num">0</td><td class="dim">—</td></tr>
+            <tr class="sel"><td><b>app-one</b> <span class="badge b-own">yours</span></td><td class="dim">First app web server</td><td><span class="st"><i></i>running</span></td><td class="num mono">1 d 3 h</td><td class="num"><span class="badge b-warn">4</span></td><td><span class="tag t-pub">funnel :9443</span><span class="tag t-loc">127.0.0.1:7101</span></td></tr>
+            <tr><td><b>app-three</b> <span class="badge b-own">yours</span></td><td class="dim">Sync server</td><td><span class="st"><i></i>running</span></td><td class="num mono">3 h 43 min</td><td class="num">0</td><td><span class="tag t-tail">tailnet :7445</span><span class="tag t-loc">127.0.0.1:7201</span></td></tr>
+            <tr><td><b>app-four</b> <span class="badge b-own">yours</span></td><td class="dim">Data REST server</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-lan">*:9500</span></td></tr>
+            <tr><td><b>app-five</b> <span class="badge b-own">yours</span></td><td class="dim">Dashboard (PWA)</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-pub">funnel :9444</span></td></tr>
+            <tr><td><b>app-backup</b> <span class="badge b-own">yours</span></td><td class="dim">Backup server</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-loc">127.0.0.1:7301</span></td></tr>
+            <tr><td><b>smartdevops</b> <span class="badge b-own">yours</span></td><td class="dim">Read-only board of this Pi</td><td><span class="st"><i></i>running</span></td><td class="num mono">12 min</td><td class="num">0</td><td><span class="tag t-tail">tailnet :7446</span></td></tr>
+            <tr><td>avahi-daemon</td><td class="dim">Avahi mDNS/DNS-SD Stack</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-lan">*:5353/udp</span></td></tr>
+            <tr><td>cron</td><td class="dim">Regular background program processing</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td class="dim">—</td></tr>
+            <tr><td>file-share</td><td class="dim">File sharing server</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-lan">*:445</span><span class="tag t-lan">*:139</span></td></tr>
+            <tr><td>ssh</td><td class="dim">OpenBSD Secure Shell server</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-lan">*:22</span></td></tr>
+            <tr><td>tailscaled</td><td class="dim">Tailscale node agent</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-tail">100.64.0.7:41641</span></td></tr>
+            <tr><td>sound-restore</td><td class="dim">Save/Restore Sound Card State</td><td><span class="st mute"><i></i>exited</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td class="dim">—</td></tr>
+          </tbody>
+        </table>
+        <div class="mlist">
+          <div class="mrow"><div class="l1"><span class="st bad"><i></i></span>app-two<span class="r badge b-bad">failed</span></div><div class="l2">Second app API · yours · 2 h</div></div>
+          <div class="mrow"><div class="l1"><span class="st"><i></i></span>app-one<span class="r badge b-warn">4 restarts</span></div><div class="l2">First app web server · yours · 1 d 3 h</div><span class="tag t-pub">funnel :9443</span><span class="tag t-loc">127.0.0.1:7101</span></div>
+          <div class="mrow"><div class="l1"><span class="st"><i></i></span>app-three<span class="r dim">3 h 43 min</span></div><div class="l2">Sync server · yours</div><span class="tag t-tail">tailnet :7445</span></div>
+          <div class="mrow"><div class="l1"><span class="st"><i></i></span>app-four<span class="r dim">6 d 22 h</span></div><div class="l2">Data REST server · yours</div><span class="tag t-lan">*:9500</span></div>
+          <div class="mrow"><div class="l1"><span class="st"><i></i></span>ssh<span class="r dim">6 d 22 h</span></div><div class="l2">OpenBSD Secure Shell server · system</div><span class="tag t-lan">*:22</span></div>
+        </div>
+        <div class="foot"><span>Showing 13 of 48</span><span class="sp"></span><span class="tag t-loc">localhost</span><span class="tag t-tail">tailnet</span><span class="tag t-lan">every interface</span><span class="tag t-pub">public</span></div>
+      </div>
+      <aside class="panel">
+        <div class="ph"><span class="st"><i></i></span>app-one<span class="r"><span class="badge b-own">yours</span></span></div>
+        <dl class="kv">
+          <dt>Description</dt><dd>First app web server</dd>
+          <dt>State</dt><dd>active (running) since 2 Dec, 08:37</dd>
+          <dt>Runs as</dt><dd class="mono">appuser</dd>
+          <dt>Restart policy</dt><dd>on-failure</dd>
+          <dt>Restarts</dt><dd><span class="badge b-warn">4 in 24 h</span> · 6 since start</dd>
+          <dt>Last exit</dt><dd>3 Dec, 06:12 · status 1 · exit-code</dd>
+          <dt>Memory</dt><dd>41 MB (peak 63 MB)</dd>
+          <dt>Listens on</dt><dd><span class="tag t-pub">funnel :9443</span><span class="tag t-loc">127.0.0.1:7101</span></dd>
+          <dt>Unit file</dt><dd class="mono">/etc/systemd/system/app-one.service</dd>
+          <dt>Enabled</dt><dd>enabled</dd>
+        </dl>
+        <div class="note">History of starts and stops arrives with Logs (S6). Settings that may hold secrets are never read.</div>
+      </aside>
+    </div>
+    </div>
+
+    <!-- Timers tab -->
+    <div class="view" id="v-tim">
+      <div class="panel">
+        <div class="ph">Timers<span class="r">16 timers · 5 cron lines (counted, never read)</span></div>
+        <table>
+          <colgroup><col style="width:28%"><col style="width:16%"><col style="width:20%"><col style="width:20%"><col style="width:16%"></colgroup>
+          <thead><tr><th>Timer</th><th>Result</th><th>Last run</th><th>Next run</th><th>Service</th></tr></thead>
+          <tbody>
+            <tr><td><b>job-sync</b></td><td><span class="badge b-bad">exit-code</span></td><td class="mono">3 Dec 08:00</td><td class="mono">in 12 min</td><td class="dim">job-sync.service</td></tr>
+            <tr><td><b>app-autodeploy</b></td><td><span class="st"><i></i>success</span></td><td class="mono">3 Dec 08:59</td><td class="mono">in 1 min</td><td class="dim">app-autodeploy.service</td></tr>
+            <tr><td><b>smartdevops-backup</b></td><td><span class="st"><i></i>success</span></td><td class="mono">3 Dec 03:10</td><td class="mono">4 Dec 03:10</td><td class="dim">smartdevops-backup.service</td></tr>
+            <tr><td><b>smartdevops-ports</b></td><td><span class="st"><i></i>success</span></td><td class="mono">3 Dec 08:46</td><td class="mono">in 47 min</td><td class="dim">smartdevops-ports.service</td></tr>
+            <tr><td>apt-daily</td><td><span class="st"><i></i>success</span></td><td class="mono">3 Dec 06:21</td><td class="mono">4 Dec 06:40</td><td class="dim">apt-daily.service</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Ports tab -->
+    <div class="view" id="v-ports">
+      <div class="panel">
+        <div class="ph">Listening ports<span class="r">from the ports helper, 14 min ago</span></div>
+        <table>
+          <colgroup><col style="width:14%"><col style="width:10%"><col style="width:22%"><col style="width:18%"><col style="width:20%"><col style="width:16%"></colgroup>
+          <thead><tr><th>Scope</th><th class="num">Port</th><th>Address</th><th>Service</th><th>Published as</th><th>Process</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tag t-lan">every interface</span></td><td class="num mono">22</td><td class="mono">*</td><td>ssh</td><td class="dim">—</td><td class="mono dim">sshd</td></tr>
+            <tr><td><span class="tag t-lan">every interface</span></td><td class="num mono">9500</td><td class="mono">*</td><td>app-four</td><td class="dim">—</td><td class="mono dim">python3</td></tr>
+            <tr><td><span class="tag t-loc">localhost</span></td><td class="num mono">7101</td><td class="mono">127.0.0.1</td><td>app-one</td><td><span class="tag t-pub">funnel :9443</span></td><td class="mono dim">node</td></tr>
+            <tr><td><span class="tag t-loc">localhost</span></td><td class="num mono">7201</td><td class="mono">127.0.0.1</td><td>app-three</td><td><span class="tag t-tail">tailnet :7445</span></td><td class="mono dim">python3</td></tr>
+            <tr><td><span class="tag t-tail">tailnet</span></td><td class="num mono">41641</td><td class="mono">100.64.0.7</td><td>tailscaled</td><td class="dim">—</td><td class="mono dim">tailscaled</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+<script>
+const frame = document.getElementById('frame');
+document.querySelectorAll('[data-size]').forEach((b) => b.onclick = () => {
+  frame.className = 'frame ' + b.dataset.size;
+  document.querySelectorAll('[data-size]').forEach((x) => x.classList.toggle('on', x === b));
+});
+document.querySelectorAll('[data-th]').forEach((b) => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.th;
+  document.querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('on', x === b));
+});
+document.querySelectorAll('[data-tab]').forEach((t) => t.onclick = () => {
+  document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === t));
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === 'v-' + t.dataset.tab));
+});
+document.querySelectorAll('#v-svc tbody tr').forEach((r) => r.onclick = () => {
+  document.querySelectorAll('#v-svc tbody tr').forEach((x) => x.classList.toggle('sel', x === r));
+});
+</script>
+</body>
+</html>

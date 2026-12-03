@@ -50,26 +50,30 @@ The repository is empty apart from these documents. The Pi already runs DMCockpi
 | Q6 | **History:** is the current state enough, or do you want trends (disk, memory, restarts) over days? |
 | Q7 | **Alerts:** a Telegram notice when something is down (counts only, like DMCockpit), now or later? |
 
-### 5.1 Proposed answers (from the owner's repositories, 3 December 2026, not yet confirmed)
+### 5.1 Proposed answers (3 December 2026, not yet confirmed)
 
-Read from the deploy scripts, unit files, crontab copies and architecture documents of the owner's repositories. They describe what *should* run; what really runs on the Pi is not verified yet (see 5.2). Host names, addresses, ports and paths are left out on purpose: this repository is public.
+Read first from the owner's repositories, then checked against a read-only inventory of the Pi that the owner ran the same day (running services, timers, listening sockets, Tailscale serve and funnel status, disks, database files). Host names, addresses, ports, users and paths are left out on purpose: this repository is public.
+
+The Pi runs Debian 13 on an SD card (about half full), with a USB stick for backups. It runs more than the repositories show.
 
 | ID | Proposed answer | Evidence |
 |---|---|---|
-| Q1 | All databases are **SQLite files**, one per app: DMCockpit, GymTracker, the heat pump app (system of record, plus a staging copy), the school-grades dashboard and the Mimika backup server. No PostgreSQL or InfluxDB (the heat pump app rejected both in its ADR-02). Show per file: size, growth, tables with row counts, schema version, integrity-check result, last backup and where it went. | Unit files and env examples of each app; heat pump architecture ADR-02 |
-| Q2 | **Tailscale only.** Two kinds: `tailscale serve` (private to the tailnet: DMCockpit, GymTracker, Mimika) and `tailscale funnel` (public HTTPS on the internet: the heat pump API with bearer tokens, the grades dashboard with a password). The heat pump app runs a funnel watchdog that restarts `tailscaled`. No Cloudflare Tunnel, WireGuard or SSH tunnels found. Show each serve and funnel entry, whether it is **public or private**, its target, and whether the target answers. | Install scripts of each app; heat pump funnel watchdog |
-| Q3 | **Both.** (a) Listening sockets, flagged when bound beyond localhost, and established connections by process. (b) Outside dependencies as a declared list per app (Tauron, Open-Meteo, PVGIS, PSE, Telegram bots, Google Drive, GitHub, Atlassian, Claude, Librus; LAN devices: eBUS adapter, Tapo plug and hub, LG TV, room sensor boards), with their health taken from the apps' own records (last successful import, last backup upload), never by calling the services. | Heat pump architecture interfaces I-01 to I-11; DMCockpit and grades dashboard docs |
-| Q4 | **No Docker** in any repository. Leave Docker out; add it later through a read-only socket proxy only if containers appear. | No match for docker or compose in any repository |
-| Q5 | Six apps: DMCockpit, GymTracker, heat pump API (with staging and the tag-driven autodeploy timer), heat pump door monitor, school-grades dashboard, Mimika backup server; plus `ebusd` as a system service and about ten cron collectors of the heat pump app. Per app: systemd state and since when, restarts, deployed git commit or tag, last deploy time, URL and exposure (serve or funnel), result of its health check. The old heat pump Grafana monitor is probably retired **[TBD]**. | Unit files, timers, crontab copy, install scripts |
-| Q6 | Current state plus **light trends**: disk, memory, CPU temperature, restarts per service and database size, sampled every 5 minutes, kept 30 days. Nothing finer. | Recommendation; SD card wear is the limit |
-| Q7 | **Later**, after S1 to S6. The heat pump app already has a Telegram "system" channel; SmartDevOps should not add a second noisy channel before the board itself is trusted. | Heat pump notification module |
+| Q1 | **SQLite and PostgreSQL.** SQLite files: DMCockpit, the heat pump app (system of record, a staging copy and a stray empty file), the school-grades dashboard, Mimika, and two old copies. A **PostgreSQL 17** server also runs; which apps use it is not in any repository **[TBD]**. No InfluxDB. Show per database: size, growth, tables with row counts, schema version, integrity check, last backup and where it went. For PostgreSQL: version, databases and sizes, connections, listen scope, read through a read-only role **[TBD]**. | Inventory: database files, running units |
+| Q2 | **Tailscale and Cloudflare Tunnel.** Tailscale: three entries are **Funnel (public)**: the heat pump API, the grades dashboard and Mimika (with a path for the fitness API); two are tailnet only: DMCockpit and a second entry for the grades dashboard. A `cloudflared` service also runs; its routes are not in any repository **[TBD]**. No WireGuard or SSH tunnels. Show every entry, **public or private**, its target, and whether the target answers. | Inventory: serve and funnel status, running units |
+| Q3 | **Both.** (a) Listening sockets with their scope (localhost, tailnet, every interface) and established connections by process. Several services listen on every interface today, including the database server, file sharing and remote desktop; the board should flag every non-localhost, non-tailnet listener. (b) Outside dependencies as a declared list per app (Tauron, Open-Meteo, PVGIS, PSE, Telegram bots, Google Drive, GitHub, Atlassian, Claude, Librus; LAN devices: eBUS adapter, Tapo plug and hub, LG TV, room sensor boards), with their health taken from the apps' own records, never by calling the services. | Inventory: listening sockets; heat pump interfaces I-01 to I-11 |
+| Q4 | **No Docker** (not installed). Leave it out. | Inventory |
+| Q5 | Apps (systemd): DMCockpit, heat pump API, heat pump database server, heat pump door monitor, `ebusd`, the fitness API "bfit180", the school-grades dashboard, Mimika. Timers: heat pump autodeploy and collector, DMCockpit backup. About a dozen cron jobs. **GymTracker is not deployed.** The old Grafana monitor is not running. Host services worth a tile: Tailscale, Cloudflare Tunnel, PostgreSQL, Samba, remote desktop (RDP and VNC), SSH, mail transport, NFS. Per app: state and since when, restarts, deployed commit or tag, last deploy time, URL and exposure, health check result. | Inventory: running units and timers |
+| Q6 | Current state plus **light trends**: disk, memory, CPU temperature, restarts per service and database size, sampled every 5 minutes, kept 30 days. Written to the USB stick, not the SD card, where possible. | Recommendation; SD card wear is the limit |
+| Q7 | **Later**, after S1 to S6. The heat pump app already has a Telegram "system" channel. | Heat pump notification module |
 
-### 5.2 Not determined from the repositories
+### 5.2 Still open
 
-- What actually runs on the Pi today, and anything not kept in a repository (other system services, the old Grafana monitor, OS version, disk layout).
-- Whether `tailscale serve status` and `tailscale funnel status` can be read by a non-root user.
-- How SmartDevOps can read the heat pump app's database and logs, which live in the owner's home directory, without broad rights (a read-only group or ACL on named files) **[TBD]**.
-- How to list cron jobs without root (the cron entries in the journal are the likely answer) **[TBD]**.
+- Which apps use PostgreSQL, and how the board reads it (a read-only role) **[TBD]**.
+- What the Cloudflare Tunnel publishes **[TBD]**.
+- The repositories of the fitness API and of the heat pump database server **[TBD]**.
+- Whether a non-root user can read Tailscale serve and funnel status **[TBD]**.
+- How SmartDevOps reads databases and logs that live in the owner's home directory without broad rights (a read-only group or ACL on named files) **[TBD]**.
+- How to list cron jobs without root (cron entries in the journal are the likely answer) **[TBD]**.
 
 ## 6. User stories (proposed)
 

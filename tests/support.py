@@ -52,3 +52,12 @@ class LiveServer:
     def stop(self):
         self.srv.shutdown()
         self.srv.server_close()
+
+
+def quiet_apps(store, tmp):
+    """An apps collector that runs no real command and reads no real file (S4)."""
+    from smartdevops import run
+    from smartdevops.collect_apps import AppsCollector
+    quiet = run.Runner(run.ALLOWED, lambda argv, timeout: (0, b"", b""))
+    return AppsCollector(store, quiet, apps_file=tmp / "no-apps.json", conf_file=tmp / "no-apps.conf",
+                         ports_file=tmp / "no-ports.json", http_get=lambda port, path, timeout: 200)

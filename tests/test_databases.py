@@ -607,7 +607,7 @@ class DatabasesApiTests(unittest.TestCase):
         dbs_file.write_text(json.dumps(data), encoding="utf-8")
         cfg = config.load({"SDO_DATA_DIR": str(self.tmp.path), "SDO_WEB_DIR": str(support.ROOT / "web"),
                            "SDO_DBS_FILE": str(dbs_file), "SDO_PORTS_FILE": str(self.tmp.path / "none.json")})
-        self.app = build_app(cfg)
+        self.app = build_app(cfg, apps=support.quiet_apps(Store(cfg.db_path), self.tmp.path))
         self.app.auth.set_password("correct horse battery", iterations=1000)
         self.live = support.LiveServer(self.app)
 

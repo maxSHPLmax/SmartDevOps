@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups) and S3b (databases found automatically). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically) and S4 (Apps and Host pages: version, deploys, health, host services). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -55,6 +55,24 @@ Each database is opened read-only (`mode=ro`) for sizes, settings, the schema, r
 # name     app         file                               backup folder (or -)
 notes      notes-api   /srv/notes/data/notes.db           /mnt/backup/notes
 ignore /srv/notes/data/notes-old.db
+```
+
+### Apps and Host (S4)
+
+An app is your services (`SDO_OWN_UNITS`) and their timers that share a name: words such as `api`, `worker`, `collector`, `sync`, `backup` or `server` at the end are dropped, so `app-four-api`, `app-four-collector` and `app-four-backup.timer` form the app `app-four`. Each app shows its state, restarts, version, last deploy, health, where it is reached and its databases.
+
+Version and deploys come from the root apps helper (`smartdevops-apps.service`, hourly and on Refresh): for each service's `WorkingDirectory` it reads only git metadata (`HEAD`, the branch ref, tags on that commit, and the time and commit of the last `logs/HEAD` line, never the author, e-mail or message) or else the first line of a `VERSION` file, and writes `/var/lib/smartdevops-apps/apps.json`. A deploy is a new commit or VERSION; the Deploys tab says "not restarted since" when the code changed but the service did not restart.
+
+The health check is one `GET` from the app (not root) to `127.0.0.1` on the app's own port: `/api/health`, `/health`, `/healthz`, then `/`, 3 s in all, status code and time only; slower than 1 s is a warning, no answer or 5xx a problem. No redirect is followed, no other address is asked.
+
+The Host page lists the known host services that are installed (Tailscale, Cloudflare Tunnel, SSH, remote desktop, Samba, NFS, Postfix or Exim, Docker) with state, version from `dpkg-query` and where they listen. Settings files, keys and logins are never read.
+
+`/etc/smartdevops/apps.conf` is optional (created from `deploy/apps.conf.example`, never overwritten):
+
+```
+app notes = notes-api notes-worker notes-sync.timer   # name, join or split
+health notes /status                                  # health path
+health app-two off                                    # no health check
 ```
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.

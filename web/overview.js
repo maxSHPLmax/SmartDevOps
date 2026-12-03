@@ -161,6 +161,23 @@ function databasesTile(db) {
         : h('span', { class: 'meta hide-s', text: bytes(d.size) }))))));
 }
 
+const appLevel = (a) => (a.problems.some((p) => p.level === 'bad') ? 'bad' : a.problems.length ? 'warn' : 'ok');
+
+function appsTile(ap) {
+  if (!ap) return tile('Apps', 'the first apps reading', 'apps');
+  const c = ap.counts;
+  return h('div', { class: 'card' },
+    h('div', { class: 'area-h' }, h('h2', { text: 'Apps' }), h('a', { class: 'more', href: '#/apps', text: 'All ›' })),
+    h('div', { class: 'counts' },
+      h('span', {}, h('b', { text: String(c.running) }), `of ${c.apps} running`),
+      h('span', {}, h('b', { text: String(c.deploys_7d) }), 'deploys 7 d'),
+      h('span', {}, h('b', { text: String(c.problems) }), 'need a look')),
+    h('div', { class: 'rows' }, ap.top.map((a) => h('div', { class: 'row' },
+      h('span', { class: `s ${appLevel(a)}` }), h('span', { class: 'nm', text: a.name }),
+      h('span', { class: 'r' }, a.problems.length ? h('span', { class: `pill p-${appLevel(a)}`, text: a.problems[0].text })
+        : h('span', { class: 'meta hide-s mono', text: a.version || '' }))))));
+}
+
 function fresh(d) {
   const age = d.age_s ?? Infinity;
   els.fresh().hidden = false;
@@ -187,7 +204,7 @@ function draw(d) {
       attentionCard(d.attention),
       tile('Exposure', 'S5', 'network'),
       servicesTile(d.services),
-      tile('Apps', 'S4', 'apps'),
+      appsTile(d.apps),
       databasesTile(d.databases),
       tile('Latest errors', 'S6', 'logs')),
   );

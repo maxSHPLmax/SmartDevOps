@@ -129,9 +129,17 @@ else
   echo "    no backup folder set: the daily backup is not enabled"
 fi
 
+say "Apps overrides $ETC/apps.conf (optional; apps are put together automatically)"
+if [ -f "$ETC/apps.conf" ]; then
+  echo "    keeping the existing file"
+else
+  run install -m 0640 -o root -g smartdevops "$HERE/apps.conf.example" "$ETC/apps.conf"
+  echo "    created from the example (only needed to name, join or split apps, or set a health path)"
+fi
+
 say "systemd units and the set-password command"
 for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer \
-         smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path          smartdevops-dbs.service smartdevops-dbs.timer smartdevops-dbs.path; do
+         smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path          smartdevops-dbs.service smartdevops-dbs.timer smartdevops-dbs.path \n         smartdevops-apps.service smartdevops-apps.timer smartdevops-apps.path; do
   run install -m 0644 "$HERE/$f" "$UNITS/$f"
 done
 if [ "$DRY" = 1 ]; then
@@ -163,6 +171,9 @@ if [ "$START" = 1 ]; then
   # Databases helper (root, read-only, D33): hourly, and on Refresh through its own .path unit.
   run systemctl enable --now smartdevops-dbs.timer smartdevops-dbs.path
   run systemctl start smartdevops-dbs.service || echo "    the databases helper failed once: see journalctl -u smartdevops-dbs"
+  # Apps helper (root, read-only, D41): git metadata of each service's folder, hourly and on Refresh.
+  run systemctl enable --now smartdevops-apps.timer smartdevops-apps.path
+  run systemctl start smartdevops-apps.service || echo "    the apps helper failed once: see journalctl -u smartdevops-apps"
   run rm -rf "$APP/server.old" "$APP/web.old"
 fi
 

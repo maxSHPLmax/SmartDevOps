@@ -1,0 +1,17 @@
+# SmartDevOps: optional overrides for the Apps page (D40, D42). Installed once to
+# /etc/smartdevops/apps.conf (root:smartdevops, 0640); install.sh never overwrites it.
+# Edit with: sudo nano /etc/smartdevops/apps.conf
+#
+# You do not need to list anything: your services (SDO_OWN_UNITS) and their timers that share a name
+# form one app (app-four-api + app-four-collector + app-four-backup.timer = app-four). Use this file only to:
+#
+#   name an app, or join or split services (these units form app <name>):
+#     app <name> = <unit> [<unit> ...]
+#   set the health check path (one GET to 127.0.0.1 on the app's own port), or switch it off:
+#     health <app> /path
+#     health <app> off
+#
+# Examples (synthetic, replace with your own):
+# app notes = notes-api notes-worker notes-sync.timer
+# health notes /status
+# health app-two off

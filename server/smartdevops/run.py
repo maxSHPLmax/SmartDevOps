@@ -47,7 +47,10 @@ UNIT_NAME = r"[A-Za-z0-9][A-Za-z0-9@_.:\\-]{0,199}\.service"
 BACKUP_PROPERTIES = "Result,ExecMainStatus,ExecMainExitTimestamp"
 SERVICE_PROPERTIES = ("Id,Description,LoadState,ActiveState,SubState,ActiveEnterTimestamp,NRestarts,"
                       "MemoryCurrent,MemoryPeak,User,Restart,Result,ExecMainStatus,ExecMainExitTimestamp,"
-                      "FragmentPath,UnitFileState")
+                      "FragmentPath,UnitFileState,WorkingDirectory")
+# S4: the Host page's packages (D43). Fixed list; dpkg-query prints only the name and version.
+HOST_PACKAGES = ("tailscale", "cloudflared", "openssh-server", "samba", "nfs-kernel-server", "xrdp",
+                 "postfix", "exim4-daemon-light", "exim4-daemon-heavy", "docker-ce", "docker.io")
 
 ALLOWED: dict[str, Spec] = {
     # S1: failed units (names only)
@@ -63,12 +66,17 @@ ALLOWED: dict[str, Spec] = {
                          extra=(UNIT_NAME,), max_extra=100, timeout=20.0),
     # S2: timers with their next and last run
     "timers": Spec(("/usr/bin/systemctl", "list-timers", "--all", "--plain", "--no-legend", "--no-pager")),
+    # S4: versions of the host services' packages (fixed package list, name and version only)
+    "packages": Spec(("/usr/bin/dpkg-query", "-W", "-f=${Package}\t${Version}\n") + HOST_PACKAGES),
 }
 
 # The ports helper (root, S2) has its own list; the app never runs these.
 HELPER_ALLOWED: dict[str, Spec] = {
     "sockets": Spec(("/usr/bin/ss", "-ltunpH")),
     "serve-status": Spec(("/usr/bin/tailscale", "serve", "status", "--json"), timeout=10.0),
+    # S4 apps helper (D41): the loaded services, then one property only: the working folder.
+    "helper-service-units": Spec(("/usr/bin/systemctl", "list-units", "--type=service", "--all", "--plain", "--no-legend", "--no-pager")),
+    "workdirs": Spec(("/usr/bin/systemctl", "show", "--property=Id,WorkingDirectory"), extra=(UNIT_NAME,), max_extra=100, timeout=20.0),
 }
 
 

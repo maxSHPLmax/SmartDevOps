@@ -198,6 +198,7 @@ class ServicesCollector:
                 "exited_at": iso(ended) if ended else None,
                 "unit_file": p.get("FragmentPath") or None,
                 "enabled": p.get("UnitFileState") or None,
+                "workdir": (p.get("WorkingDirectory") or "").lstrip("-!") if (p.get("WorkingDirectory") or "").lstrip("-!").startswith("/") else None,
                 "listens": sorted(by_unit.get(name, []), key=lambda x: (x["scope"] != "public", x["port"])),
             })
         timer_rows = []

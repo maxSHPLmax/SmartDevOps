@@ -1,0 +1,25 @@
+[Unit]
+Description=SmartDevOps apps helper (root, read-only): version and last deploy from each service's working folder
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=root
+Group=smartdevops
+Environment=PYTHONPATH=/opt/smartdevops/server
+Environment=SDO_APPS_DIR=/var/lib/smartdevops-apps
+ExecStart=/usr/bin/python3 -m smartdevops.apps_helper
+StateDirectory=smartdevops-apps
+StateDirectoryMode=0750
+UMask=0027
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX

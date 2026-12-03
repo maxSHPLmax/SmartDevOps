@@ -14,7 +14,7 @@ from smartdevops.store import Store, iso
 
 NOW = datetime(2026, 12, 3, 8, 0, 0, tzinfo=timezone.utc)
 PROPS = ("Id,Description,LoadState,ActiveState,SubState,ActiveEnterTimestamp,NRestarts,MemoryCurrent,MemoryPeak,"
-         "User,Restart,Result,ExecMainStatus,ExecMainExitTimestamp,FragmentPath,UnitFileState")
+         "User,Restart,Result,ExecMainStatus,ExecMainExitTimestamp,FragmentPath,UnitFileState,WorkingDirectory")
 
 UNITS = (
     "app-one.service loaded active running App one\n"
@@ -419,7 +419,7 @@ class ServicesApiTests(unittest.TestCase):
                                 sleep=lambda s: None, hostname=lambda: "pi-test")
         svc = cs.ServicesCollector(store, run.Runner(run.ALLOWED, FakeExec()), own_units=("app-one",),
                                    ports_file=self.tmp.path / "missing.json", ports_request=cfg.ports_request)
-        self.app = build_app(cfg, collector=host, services=svc)
+        self.app = build_app(cfg, collector=host, services=svc, apps=support.quiet_apps(store, self.tmp.path))
         self.app.auth.set_password("correct horse battery", iterations=1000)
         self.live = support.LiveServer(self.app)
         self.cfg = cfg

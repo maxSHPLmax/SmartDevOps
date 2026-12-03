@@ -1,0 +1,9 @@
+[Unit]
+Description=SmartDevOps apps helper on request (the app touches the file on Refresh)
+
+[Path]
+PathModified=/var/lib/smartdevops/ports.request
+Unit=smartdevops-apps.service
+
+[Install]
+WantedBy=paths.target

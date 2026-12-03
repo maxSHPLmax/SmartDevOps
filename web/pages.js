@@ -1,6 +1,8 @@
 // Page registry. Each unit replaces its placeholder with a real page module.
+import { apps } from './apps.js';
 import { h } from './dom.js';
 import { databases } from './databases.js';
+import { host } from './host.js';
 import { overview } from './overview.js';
 import { services } from './services.js';
 
@@ -19,7 +21,7 @@ const more = {
   title: 'More',
   render(view) {
     view.append(h('div', { class: 'card' }, h('div', { class: 'rows' },
-      ['databases', 'logs'].map((p) => h('a', { class: 'row', href: `#/${p}` },
+      ['databases', 'host', 'logs'].map((p) => h('a', { class: 'row', href: `#/${p}` },
         h('span', { class: 'nm', text: pages[p].title }), h('span', { class: 'r muted', text: '›' }))))));
   },
 };
@@ -28,8 +30,9 @@ export const pages = {
   overview,
   services,
   databases,
-  apps: placeholder('Apps', 'S4'),
+  apps,
   network: placeholder('Network', 'S5'),
+  host,
   logs: placeholder('Logs', 'S6'),
   more,
 };

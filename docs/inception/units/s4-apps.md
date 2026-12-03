@@ -40,3 +40,6 @@ Starting, stopping or restarting anything; reading commit messages, authors or d
 
 ## Open questions
 (Claude Code writes here when the brief has a gap and does not decide it.)
+
+- **Q-S4-1 (builder, 3 Dec 2026): tunnel on "Reached at".** Mock 06 shows "tunnel" for an app behind Cloudflare Tunnel, but which local port a tunnel serves is in the tunnel's settings, which S4 may not read (rule 5). The build shows funnel and tailnet only; the tunnel link is left for Network (S5). Owner to decide when S5 is planned.
+- **Q-S4-2 (builder): grouping words.** The brief says units "that share a name prefix" form an app; plain prefix matching would join unrelated apps such as `app-one` and `app-two`. The build strips role words (`api`, `worker`, `collector`, `sync`, `backup`, `server`, `db` and similar) from the end of a name and joins a name that starts with another app's name and a dash. A pair that this misses can be joined in `apps.conf`. Owner to say if a different rule is wanted.

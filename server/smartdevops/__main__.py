@@ -13,11 +13,11 @@ from .config import ConfigError, load
 from .store import Store
 
 
-def build_app(config, collector=None, services=None, databases=None, start=False):
+def build_app(config, collector=None, services=None, databases=None, apps=None, start=False):
     """Build the app with every unit's routes. Later units hook in here."""
     import os
 
-    from . import collect_databases, collect_host, collect_services
+    from . import collect_apps, collect_databases, collect_host, collect_services
     from .web import App
 
     store = Store(config.db_path)
@@ -43,11 +43,24 @@ def build_app(config, collector=None, services=None, databases=None, start=False
         databases = collect_databases.DatabasesCollector(store, dbs_file=config.dbs_file)
     app.databases = databases
 
+    # S4: apps and host services (the root apps helper writes the git data; the Refresh request file starts it too)
+    if apps is None:
+        apps = collect_apps.AppsCollector(store, own_units=config.own_units, apps_file=config.apps_file,
+                                          conf_file=config.apps_conf, ports_file=config.ports_file)
+    app.apps = apps
+
     def overview_payload():
         data = collect_host.overview(store)
         view = collect_services.services_view(store)
         dbv = collect_databases.databases_view(store)
-        extra = collect_databases.attention(dbv)
+        apv = collect_apps.apps_view(store)
+        extra = collect_apps.attention(apv) + collect_databases.attention(dbv)
+        if apv.get("snapshot"):
+            rank = lambda a: (not a["problems"], a["name"])
+            data["apps"] = {"counts": apv["counts"],
+                            "top": [{"name": a["name"], "state": a["state"], "version": a["version"].get("text"),
+                                     "health": a.get("health"), "problems": a["problems"]}
+                                    for a in sorted(apv["snapshot"]["apps"], key=rank)[:4]]}
         if dbv.get("snapshot"):
             dbs = dbv["snapshot"]["databases"]
             data["databases"] = {"counts": dbv["counts"],
@@ -73,11 +86,13 @@ def build_app(config, collector=None, services=None, databases=None, start=False
     app.get("/api/overview", lambda r: (200, overview_payload()))
     app.get("/api/services", lambda r: (200, collect_services.services_view(store)))
     app.get("/api/databases", lambda r: (200, collect_databases.databases_view(store)))
+    app.get("/api/apps", lambda r: (200, collect_apps.apps_view(store)))
 
     def refresh(_r):
         ran = collector.refresh()
         services.refresh(request_ports=True)     # the request file also starts the databases helper
         databases.refresh()
+        apps.refresh()
         return 200, {"ran": ran, **overview_payload()}
 
     app.post("/api/refresh", refresh)
@@ -85,6 +100,7 @@ def build_app(config, collector=None, services=None, databases=None, start=False
         collector.start()
         services.start()
         databases.start()
+        apps.start()
     return app
 
 

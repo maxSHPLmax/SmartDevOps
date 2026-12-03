@@ -188,7 +188,7 @@ class OverviewApiTests(unittest.TestCase):
         from smartdevops.collect_services import ServicesCollector
         quiet = run.Runner(run.ALLOWED, lambda argv, timeout: (0, b"", b""))   # no real systemctl in tests
         svc = ServicesCollector(store, quiet, ports_file=self.tmp.path / "none.json", ports_request=cfg.ports_request)
-        self.app = build_app(cfg, collector=col, services=svc)
+        self.app = build_app(cfg, collector=col, services=svc, apps=support.quiet_apps(store, self.tmp.path))
         self.app.auth.set_password("correct horse battery", iterations=1000)
         self.live = support.LiveServer(self.app)
 

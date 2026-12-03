@@ -5,11 +5,15 @@ Index of proposed and open work. The decision log and the briefs win.
 | Item | State |
 |---|---|
 | Inception, gate 1 | Passed 3 Dec 2026 (D10) |
-| Mock 01: shell and overview (S1) | Approved (D18) |
-| S0 foundation | Built (D19), deployed (D22) |
-| S1 overview | Built (D20), deployed (D22) |
-| S2 to S6, OPS-1 | Proposed in `inception.md` section 7, not yet briefed |
-| install.sh: serve entry not created on first install | Open (D22) |
-| Mock 02: Services (S2) | Approved (D23) |
-| S2 services | Approved for build 3 Dec 2026 |
+| S0 foundation, S1 overview | Built (D19, D20), deployed (D22) |
+| S2 services | Built (D28), deployed and verified on the Pi |
+| UI-1 look | Built (D31), deployed |
+| S3 databases, S3b found automatically | Built (D35, D37, D38), deployed |
+| S4 Apps and Host pages | Built (D44, D45), deployed |
+| S5 Network (mock 08, D46 to D53) | Brief `units/s5-network.md` proposed; build record D54 reserved; waits for "please implement" |
+| S6 Logs | Proposed in `inception.md` section 7, not yet briefed |
 | AG-1 handbook, AG-2 agent access | Proposed (D27); order AG-1 then AG-2 (D29) |
+| OPS-1 runner and board | Proposed (D9) |
+| install.sh: serve entry not created on first install | Open (D22); the step now checks and reports (D28) |
+| Open questions | Q-S3-2, Q-S3b-1, Q-S3b-2, Q-S4-2, Q-UI1-1 (in their briefs) |
+| Dependency health from the apps' own records (D13) | Left out of S5; later if wanted |

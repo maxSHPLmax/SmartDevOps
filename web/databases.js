@@ -26,12 +26,14 @@ const full = (n) => (n === null || n === undefined ? '?' : n.toLocaleString());
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const isBackupProblem = (p) => p.startsWith('last backup') || p.startsWith('no backup copy') || p.startsWith('backup folder');
 
+const inUse = (d) => !!d.in_use_by || d.app_from === 'folder' || d.app_from === 'list';
+
 function matches(d) {
   if (query && !d.name.toLowerCase().includes(query) && !d.app.toLowerCase().includes(query)) return false;
   if (filter === 'problem') return d.problems.length > 0;
   if (filter === 'new') return d.new;
-  if (filter === 'inuse') return !!d.in_use_by && !d.gone;
-  if (filter === 'notinuse') return !d.in_use_by && !d.gone;
+  if (filter === 'inuse') return inUse(d) && !d.gone;
+  if (filter === 'notinuse') return !inUse(d) && !d.gone;
   return true;
 }
 
@@ -57,6 +59,14 @@ function backupCell(d) {
   return latest ? localTime(latest.mtime, true) : null;
 }
 
+// Held open by a service; else the app whose folder it is in (apps that open the file per request); else not in use.
+function inUseCell(d) {
+  if (d.gone) return null;
+  if (d.in_use_by) return d.in_use_by;
+  if (d.app_from === 'folder' || d.app_from === 'list') return h('span', { title: d.app_from === 'list' ? 'from databases.conf' : 'a service with this folder name exists; it does not keep the file open' }, d.app, h('span', { class: 'dim', text: d.app_from === 'list' ? ' · list' : ' · by folder' }));
+  return h('span', { class: 'dim', text: 'not in use' });
+}
+
 function schemaText(d) {
   if (d.schema_version && d.schema_version.value !== null) return d.schema_version.value;
   return d.user_version ? `user ${d.user_version}` : null;
@@ -68,7 +78,7 @@ const DB_COLUMNS = [
   { key: 'name', label: 'Database', width: 200, always: true,
     cell: (d) => h('span', {}, h('b', { text: d.name }), d.new ? h('span', { class: 'pill p-info', text: 'new' }) : null,
       d.gone ? h('span', { class: 'pill p-mute', text: 'gone' }) : null) },
-  { key: 'inuse', label: 'In use by', width: 160, cls: 'mono', cell: (d) => (d.in_use_by ? d.in_use_by : h('span', { class: 'dim', text: d.gone ? '' : 'not in use' })) },
+  { key: 'inuse', label: 'In use by', width: 160, cls: 'mono', cell: inUseCell },
   { key: 'app', label: 'App', width: 130, hidden: true, cell: (d) => d.app },
   { key: 'size', label: 'Size', width: 90, num: true, cls: 'mono', cell: (d) => (d.exists ? bytes(total(d)) : null) },
   { key: 'growth', label: 'Growth 7 d', width: 100, num: true, cls: 'mono', cell: (d) => signed(d.growth_7d) },
@@ -104,7 +114,7 @@ function detail(d) {
       h('span', { class: 'r' }, h('span', { class: 'pill p-info', text: d.app }))),
     h('dl', { class: 'kv' },
       kv('File', h('span', { class: 'mono wrap', text: d.path })),
-      kv('Found', `${d.found === 'listed' ? 'from the list file' : 'automatically'}${d.first_seen ? `, ${localTime(d.first_seen, true)}` : ''} · ${d.in_use_by ? `held open by ${d.in_use_by}` : 'not in use'}`),
+      kv('Found', `${d.found === 'listed' ? 'from the list file' : 'automatically'}${d.first_seen ? `, ${localTime(d.first_seen, true)}` : ''} · ${d.in_use_by ? `held open by ${d.in_use_by}` : d.app_from === 'folder' ? `app ${d.app} by its folder (the file is not kept open)` : 'not in use'}`),
       d.gone ? kv('Gone', `not found since ${localTime(d.gone_since, true)}; leaves this page after 7 days`) : null,
       d.error && d.error.startsWith('not opened') ? kv('Not opened', d.error.replace(/^not opened: /, '')) : null,
       d.problems.length ? kv('Needs a look', h('span', { class: dotClass(d) === 'bad' ? 'bad' : 'warn', text: d.problems.join('; ') })) : null,
@@ -290,8 +300,8 @@ function draw() {
       { key: 'all', label: 'All', count: snap.databases.length },
       { key: 'problem', label: 'Problems', count: problems.length },
       { key: 'new', label: 'New', count: c.new },
-      { key: 'inuse', label: 'In use', count: c.in_use },
-      { key: 'notinuse', label: 'Not in use', count: dbs.length - c.in_use },
+      { key: 'inuse', label: 'In use', count: dbs.filter(inUse).length },
+      { key: 'notinuse', label: 'Not in use', count: dbs.length - dbs.filter(inUse).length },
     ], filter) : null,
     folderTabs([
       { key: 'list', label: 'Databases', count: problems.length || dbs.length, warn: problems.length > 0, href: '#/databases' },

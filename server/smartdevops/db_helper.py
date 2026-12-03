@@ -388,8 +388,9 @@ def classify(files: list[dict], held: dict[str, str], listed: dict[str, dict], r
             dbs.append(f)
         elif f["size"] == 0:
             rest.append({**f, "kind": "empty file"})
-        elif COPY_NAME.search(name):
-            rest.append({**f, "kind": "copy before an update" if "pre" in name.lower() and "update" in name.lower() else "old copy"})
+        elif COPY_NAME.search(name) or COPY_NAME.search(os.path.basename(os.path.dirname(p))):
+            text = (name + " " + os.path.basename(os.path.dirname(p))).lower()
+            rest.append({**f, "kind": "copy before an update" if re.search(r"pre[-_]?update", text) else "old copy"})
         else:
             root, folder = app_folder(p, roots)
             if root and os.path.basename(root) in ("lib", "opt") and folder and not unit_exists(folder, unit_dirs):
@@ -442,8 +443,10 @@ def collect(conf_text: str, now: datetime | None = None, roots=ROOTS, proc: Path
         over = listed.get(p, {})
         unit = held.get(p)
         _, folder = app_folder(p, roots)
+        by_folder = folder and unit_exists(folder, unit_dirs)
         entry = {"name": over.get("name") or names[p], "app": over.get("app") or (unit or "").removesuffix(".service") or folder or "-",
-                 "path": p, "found": "listed" if over else "auto", "in_use_by": unit}
+                 "path": p, "found": "listed" if over else "auto", "in_use_by": unit,
+                 "app_from": "list" if over.get("app") else "open file" if unit else "folder" if by_folder else None}
         if over.get("backup"):
             entry["backup"] = over["backup"]
         else:

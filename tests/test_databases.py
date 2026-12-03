@@ -406,6 +406,8 @@ class DiscoveryTests(unittest.TestCase):
         db(self.srv / "app-two" / "cache" / "cache.db")
         db(self.lib / "dpkg" / "status.db")
         db(self.srv / "a" / "b" / "c" / "d" / "e" / "deep.db")
+        db(self.home / "user-a" / "app-one-data-before-v2" / "app-one.sqlite3")
+        db(self.lib / "app-two" / "app-two-state.db")
         (self.units / "app-one.service").write_text("[Unit]")
         (self.units / "app-two.service").write_text("[Unit]")
         # app-one.service holds its database open (pid 101); pid 102 has a socket only
@@ -439,13 +441,16 @@ class DiscoveryTests(unittest.TestCase):
     def test_finds_databases_by_itself(self):
         data = self.collect()
         dbs = {d["name"]: d for d in data["databases"]}
-        self.assertEqual(set(dbs), {"app-one.sqlite3", "data/app-two.db", "staging/app-two.db", "tool.db"})
+        self.assertEqual(set(dbs), {"app-one.sqlite3", "data/app-two.db", "staging/app-two.db", "tool.db", "app-two-state.db"})
         one = dbs["app-one.sqlite3"]
         self.assertEqual((one["in_use_by"], one["app"], one["found"]), ("app-one.service", "app-one", "auto"))
         self.assertEqual(one["integrity"], "ok")
         self.assertIsNone(dbs["tool.db"]["in_use_by"])
         self.assertEqual(dbs["tool.db"]["app"], "tool")
         self.assertEqual(dbs["data/app-two.db"]["app"], "app-two")
+        self.assertEqual(one["app_from"], "open file")
+        self.assertEqual(dbs["app-two-state.db"]["app_from"], "folder")     # opened per request: app by its folder
+        self.assertIsNone(dbs["tool.db"]["app_from"])
 
     def test_copies_leftovers_and_skipped(self):
         data = self.collect()
@@ -455,6 +460,7 @@ class DiscoveryTests(unittest.TestCase):
             "empty.db": ("empty file", None),
             "app-two.backup.db": ("old copy", None),
             "app-gone.db": ("leftover of a removed app", None),
+            "app-one.sqlite3": ("old copy", None),
         })
         out = json.dumps(data)
         for skipped in ("history.db", "cache.db", "status.db", "deep.db", "notes.db"):
@@ -511,6 +517,20 @@ class DiscoveryTests(unittest.TestCase):
         helper_file(f, [db_entry("a")])
         col.run_once()                                   # first run: nothing is "new"
         self.assertEqual(cd.databases_view(store, NOW)["counts"]["new"], 0)
+        conn = store.open()                              # a snapshot from before the marks version (upgrade)
+        conn.execute("UPDATE snapshot SET json = replace(json, '\"marks\":2', '\"marks\":1') WHERE kind = 'databases'")
+        conn.commit()
+        conn.close()
+        helper_file(f, [db_entry("a"), db_entry("z")])
+        col.run_once()                                   # z appeared, but the previous snapshot is too old to count
+        self.assertEqual(cd.databases_view(store, NOW)["counts"]["new"], 0)
+        helper_file(f, [db_entry("a")])
+        col.run_once()
+        conn = store.open()
+        conn.execute("DELETE FROM snapshot")
+        conn.commit()
+        conn.close()
+        col.run_once()
         clock[0] = NOW + timedelta(hours=1)
         helper_file(f, [db_entry("a"), db_entry("b")])
         col.run_once()

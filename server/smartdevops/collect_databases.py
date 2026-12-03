@@ -24,6 +24,7 @@ REFRESH_MIN_SECONDS = 30
 KEEP_DAYS = 30
 BACKUP_WARN_HOURS = 26
 NEW_DAYS = 7
+MARKS_VERSION = 2          # snapshots with another (or no) version do not count for new and gone
 
 log = logging.getLogger("smartdevops.databases")
 
@@ -135,7 +136,9 @@ class DatabasesCollector:
         if not row:
             return None
         snap = json.loads(row[0])
-        snap["_s3b"] = "copies" in snap          # snapshots written before S3b do not count for new and gone
+        # Only a snapshot made from an S3b helper file (it has the search block) with databases in it counts for
+        # new and gone; otherwise the first run after an upgrade would mark every database as new.
+        snap["_s3b"] = snap.get("marks") == MARKS_VERSION and bool(snap.get("databases"))
         return snap
 
     def run_once(self) -> dict:
@@ -149,6 +152,8 @@ class DatabasesCollector:
             "helper": {"ok": data["ok"], "age_s": data.get("age_s"), "written_at": data.get("written_at"),
                        "errors": data.get("errors") or [], "search": data.get("search")},
         })
+        if data["ok"]:
+            snap["marks"] = MARKS_VERSION
         previous = self._previous()
         mark_changes(snap["databases"], previous["databases"] if previous else None, taken, now)
         if data["ok"]:

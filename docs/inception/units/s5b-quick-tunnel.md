@@ -1,6 +1,6 @@
 # Unit S5b: Cloudflare quick tunnel detected on its own
 
-**Status: draft, waiting for the owner's "please implement"** (D55, 3 Dec 2026)
+**Status: approved for build** (owner: "Please implement", 3 Dec 2026; D55)
 
 Depends on: S5 (`unit/s5-network`, merged into `main`)
 Kind: root helper, collector and front end (small)

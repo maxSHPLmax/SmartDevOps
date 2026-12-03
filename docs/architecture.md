@@ -82,20 +82,28 @@ The ports helper (`ports_helper.py`, own allow-list `HELPER_ALLOWED`: `ss -ltunp
 
 API: `GET /api/services` (snapshot with units, timers, cron counts, ports file state; counts; snapshot age), masked. `POST /api/refresh` also runs `services` and touches the ports request file. `/api/overview` gains `services` (counts and up to four units, failed and restarted first) for the overview tile.
 
-## Collector `databases` (S3)
+## Collector `databases` (S3, S3b)
 
-The root helper (`db_helper.py`, D33) parses the list (D34: `name app path backup|-`, `ignore <path>`, `#` comments; bad lines are reported, not fatal). Per database it reads:
+**Finding the files (S3b, D36).** The root helper (`db_helper.py`) walks `/var/lib`, `/srv`, `/opt` and `/home` (`ROOTS`), at most 5 folders deep (`MAX_DEPTH`), without following symlinks and without leaving each root's file system. It skips hidden names, folders named like caches (`SKIP_NAMES`) and system folders (`SKIP_PATHS`: dpkg, apt, PackageKit, snapd, wtmpdb, systemd, the helpers' own state and others). A file is a candidate when its name ends in `.db`, `.sqlite`, `.sqlite3` or `.db3` and its first 16 bytes are the SQLite header (empty files with those endings are kept as "empty file"). The walk stops after 30 s or 2000 files and says so. Then:
+
+- **In use by**: the targets of `/proc/<pid>/fd/*` links are matched with the candidates; the unit comes from `/proc/<pid>/cgroup` (`ports_helper.unit_of`). Nothing else of a process is read.
+- **Copies and leftovers** (never opened): a file not held open whose name holds copy, backup, bak, old, orig, before, pre-update or a date (`COPY_NAME`) is a copy ("copy before an update" or "old copy"), linked to the database in the same folder whose name it starts with; an empty file; a file under `/var/lib/<x>` or `/opt/<x>` not held open when no unit file starting with `<x>` exists in the systemd unit folders is a "leftover of a removed app". The rule "same table set as another file" of the brief is not built (it would need opening the copy; see the brief's open questions).
+- **Name and app**: the file name, or `folder/file name` when two databases share a name; the app is the unit holding it open, else the first folder under the root.
+- **Backups by name**: files on the backup drive (`SDO_DBS_BACKUP_ROOT`, written by `install.sh` as a drop-in from the parent of `SDO_BACKUP_DIR`; default `/mnt/backup`), 2 levels deep, whose name starts with the database's file stem: count and newest. No copy found by name is shown but is not a problem.
+- **Overrides** (D34 format, optional): a listed path gets the name, app and backup folder from the list (and is included even outside the roots); `ignore <path>` hides a file.
+
+**Reading each database (S3, D33).** Per database:
 
 - the size of the file and of its `-wal` file, and its change time;
 - after opening it with `file:<path>?mode=ro` (never `immutable=1`) and `PRAGMA query_only = 1`: `page_size`, `page_count`, `journal_mode`, `encoding`, `user_version`;
 - the schema from `sqlite_master` (tables and views with their `CREATE` text), `table_info`, `index_list`, `index_info` and `foreign_key_list` per table;
 - `SELECT COUNT(*)` per table under a 5 s limit ("too slow" past it), and `MAX(version)` (or `version_num`, `id`, `name`) of a known version table (`schema_version`, `alembic_version`, `migrations`, `__migrations`, `schema_migrations`);
 - `PRAGMA quick_check` under a 30 s limit (a progress handler interrupts the statement);
-- in the backup folder: the number of files and the newest file's name, size and time.
+- for a backup folder set in the list: the number of files and the newest file's name, size and time.
 
-It never reads rows. A WAL-mode file whose `-wal` or `-shm` file is missing (its app is stopped) is not opened, because SQLite creates those files even on a read-only open; the page says so. The helper also lists files ending in `.db`, `.sqlite` or `.sqlite3` in the folders of listed files (not recursive) that are neither listed nor ignored, with a hint (empty file, looks like a copy, not changed for 90 days or more). The whole result passes `mask_obj` and is written atomically to `dbs.json` (mode 0640).
+It never reads rows. A WAL-mode file whose `-wal` or `-shm` file is missing (its app is stopped) is not opened, because SQLite creates those files even on a read-only open; the page shows "not opened" without raising an alarm. The whole result (`databases`, `copies`, `search`, `errors`) passes `mask_obj` and is written atomically to `dbs.json` (mode 0640). For tests, `SDO_DBS_ROOTS`, `SDO_DBS_PROC` and `SDO_DBS_BACKUP_ROOT` replace the real folders.
 
-The collector (non-root) checks the file every 60 s and runs when it changed or an hour has passed, and on Refresh (at most once per 30 s), D26. Snapshot kind `databases` (only the latest kept); samples `dbsize:<name>` (file plus WAL) for the 7-day growth. A table that is new, or whose columns were added, dropped or changed (type, not null, default, key), gets `changed_at`; changed columns get `changed`. Marks are carried forward for 30 days. Problems per database: file missing, cannot read, integrity not ok, backup folder unreadable, no copy found, newest copy older than 26 hours. Each problem is a "Needs a look" item (missing, unreadable or integrity: bad; backups: warning).
+The collector (non-root) checks the file every 60 s and runs when it changed or an hour has passed, and on Refresh (at most once per 30 s), D26. Snapshot kind `databases` (only the latest kept); samples `dbsize:<name>` (file plus WAL) for the 7-day growth. A table that is new, or whose columns were added, dropped or changed (type, not null, default, key), gets `changed_at`; changed columns get `changed`. Marks are carried forward for 30 days. Each database gets `first_seen` (none for those present at the first S3b run): "new" for 7 days, with an info item in "Needs a look" that does not change the overview status; a database no longer found stays as `gone` for 7 days. Problems per database: file missing, cannot read, integrity not ok, a listed backup folder unreadable or empty, newest copy older than 26 hours. Each problem is a "Needs a look" item (missing, unreadable or integrity: bad; backups: warning).
 
 API: `GET /api/databases` (snapshot with databases, not-listed files and the helper state; growth and problems per database; counts; age), masked. `POST /api/refresh` also runs `databases`; the request file it touches starts the helper, whose result arrives within a minute. `/api/overview` gains `databases` (counts and up to four databases, problems first) for the overview tile.
 
@@ -112,7 +120,7 @@ One page shell (`index.html`) and a sign-in page, ES modules without a build ste
 | `pages.js` | Page registry; each unit replaces its placeholder. |
 | `overview.js` | S1: banner, six health cards with inline SVG sparklines, "Needs a look", Services and Databases tiles, placeholder tiles for S4 to S6; polls every 60 s. |
 | `services.js` | S2: KPI tiles; view buttons All services, Problems, Yours, System; tabs Services (table and detail panel), Timers and cron, Ports (one row per listening socket of a known service, with the `tailscale serve` port that publishes it). Memory and Runs as are hidden by default. Cards instead of tables under 760 px. |
-| `databases.js` | S3: KPI tiles; view buttons All, Problems, With backup, No backup; tabs Databases (table and detail panel with row counts), Structure (database picker, table list with row counts and change marks, columns with type, key, not null, default and references, indexes, the `CREATE` text), Backups, Not listed. Re-reads 70 s after Refresh. |
+| `databases.js` | S3/S3b: KPI tiles (New this week); view buttons All, Problems, New, In use, Not in use; tabs Databases (table with In use by, new and gone marks; detail panel with how it was found, copies and row counts), Structure (database picker, table list with row counts and change marks, columns with type, key, not null, default and references, indexes, the `CREATE` text), Backups, Copies and leftovers. Re-reads 70 s after Refresh. |
 | `app.css` | Tokens and components of mock 03. |
 
 `tests/test_frontend.py` checks that no HTML file has an inline handler, inline script or style attribute, and that no script parses HTML (`innerHTML` and the like) or sets `on*` properties.

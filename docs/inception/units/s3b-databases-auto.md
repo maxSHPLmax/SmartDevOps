@@ -39,3 +39,6 @@ Opening copies or leftovers; deleting or moving any file (the board stays read-o
 
 ## Open questions
 (Claude Code writes here when the brief has a gap and does not decide it.)
+
+- **Q-S3b-1 (builder, 3 Dec 2026): "same table set" copies.** Rule 3 calls a file a copy when it has the same tables as another file in its folder, but also says copies are never opened, and the tables can only be known by opening the file. The build uses the name rule only; an unnamed copy next to a database shows as a database ("not in use"). Owner to decide whether such files may be opened read-only for their table names.
+- **Q-S3b-2 (builder): which files are read at all.** The search checks the SQLite header only of files with a database ending (`.db`, `.sqlite`, `.sqlite3`, `.db3`), so no other file in a home folder is opened. An app that uses another ending (for example `.data`) is not found; it can be added in `databases.conf`.

@@ -1,4 +1,5 @@
-// Databases page (S3, mock 04): view buttons, folder tabs Databases, Structure, Backups and Not listed.
+// Databases page (S3 mock 04, S3b mock 05): databases found automatically; view buttons, folder tabs Databases,
+// Structure, Backups and Copies and leftovers.
 // Everything comes from the root databases helper: sizes, settings, the schema and checks, never rows.
 import { api } from './api.js';
 import { h } from './dom.js';
@@ -14,10 +15,10 @@ let query = '';
 let selected = null;     // database name on the Databases tab and the Structure tab
 let table = null;        // table or view name on the Structure tab
 
-const TABS = ['list', 'structure', 'backups', 'notlisted'];
+const TABS = ['list', 'structure', 'backups', 'copies'];
 
 const total = (d) => (d.size || 0) + (d.wal_size || 0);
-const dotClass = (d) => (!d.exists || d.error || (d.integrity && !['ok', 'too slow'].includes(d.integrity)) ? 'bad'
+const dotClass = (d) => (d.gone ? 'mute' : !d.exists || d.error || (d.integrity && !['ok', 'too slow'].includes(d.integrity)) ? 'bad'
   : d.problems.length ? 'warn' : 'ok');
 const signed = (n) => (n === null || n === undefined ? null : `${n >= 0 ? '+' : ''}${bytes(n)}`);
 const count = (n) => (n === null || n === undefined ? '?' : n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e4 ? `${Math.round(n / 1e3)} k` : String(n));
@@ -28,8 +29,9 @@ const isBackupProblem = (p) => p.startsWith('last backup') || p.startsWith('no b
 function matches(d) {
   if (query && !d.name.toLowerCase().includes(query) && !d.app.toLowerCase().includes(query)) return false;
   if (filter === 'problem') return d.problems.length > 0;
-  if (filter === 'backup') return !!d.backup;
-  if (filter === 'nobackup') return !d.backup;
+  if (filter === 'new') return d.new;
+  if (filter === 'inuse') return !!d.in_use_by && !d.gone;
+  if (filter === 'notinuse') return !d.in_use_by && !d.gone;
   return true;
 }
 
@@ -39,6 +41,8 @@ function kpi(label, value, note, level = '') {
 }
 
 function integrityCell(d) {
+  if (d.gone) return h('span', { class: 'dim', text: '—' });
+  if (d.exists && d.error && d.error.startsWith('not opened')) return h('span', { class: 'pill p-mute', text: 'not opened', title: d.error });
   if (!d.exists || d.error) return h('span', { class: 'pill p-bad', text: d.exists ? 'cannot read' : 'missing' });
   if (d.integrity === 'ok') return h('span', { class: 'st' }, h('span', { class: 's ok' }), 'ok');
   if (d.integrity === 'too slow') return h('span', { class: 'pill p-mute', text: 'too slow to check' });
@@ -46,7 +50,7 @@ function integrityCell(d) {
 }
 
 function backupCell(d) {
-  if (!d.backup) return h('span', { class: 'dim', text: '— no backup folder' });
+  if (!d.backup || (d.backup.by_name && !d.backup.latest)) return h('span', { class: 'dim', text: '— no copy found' });
   const bad = d.problems.find(isBackupProblem);
   const latest = d.backup.latest;
   if (bad) return h('span', { class: 'pill p-warn', text: latest ? ago((Date.now() - Date.parse(latest.mtime)) / 1000) : bad });
@@ -61,8 +65,11 @@ function schemaText(d) {
 // ---- Databases tab -------------------------------------------------------------------------
 
 const DB_COLUMNS = [
-  { key: 'name', label: 'Database', width: 190, always: true, cell: (d) => h('b', { text: d.name }) },
-  { key: 'app', label: 'App', width: 130, cell: (d) => d.app },
+  { key: 'name', label: 'Database', width: 200, always: true,
+    cell: (d) => h('span', {}, h('b', { text: d.name }), d.new ? h('span', { class: 'pill p-info', text: 'new' }) : null,
+      d.gone ? h('span', { class: 'pill p-mute', text: 'gone' }) : null) },
+  { key: 'inuse', label: 'In use by', width: 160, cls: 'mono', cell: (d) => (d.in_use_by ? d.in_use_by : h('span', { class: 'dim', text: d.gone ? '' : 'not in use' })) },
+  { key: 'app', label: 'App', width: 130, hidden: true, cell: (d) => d.app },
   { key: 'size', label: 'Size', width: 90, num: true, cls: 'mono', cell: (d) => (d.exists ? bytes(total(d)) : null) },
   { key: 'growth', label: 'Growth 7 d', width: 100, num: true, cls: 'mono', cell: (d) => signed(d.growth_7d) },
   { key: 'tables', label: 'Tables', width: 70, num: true, cell: (d) => (d.exists && !d.error ? String(d.tables.filter((t) => t.type === 'table').length) : null) },
@@ -75,11 +82,16 @@ const DB_COLUMNS = [
 
 function cards(list) {
   return h('div', { class: 'cards-s' }, list.map((d) => h('div', { class: `mrow ${d.name === selected ? 'sel' : ''}`, 'data-act': 'select', 'data-key': d.name },
-    h('div', { class: 'l1' }, h('span', { class: `s ${dotClass(d)}` }), d.name,
+    h('div', { class: 'l1' }, h('span', { class: `s ${dotClass(d)}` }), d.name, d.new ? h('span', { class: 'pill p-info', text: 'new' }) : null,
+      d.gone ? h('span', { class: 'pill p-mute', text: 'gone' }) : null,
       h('span', { class: 'r' }, d.problems.length ? h('span', { class: `pill ${dotClass(d) === 'bad' ? 'p-bad' : 'p-warn'}`, text: d.problems[0] })
         : h('span', { class: 'muted', text: d.exists ? bytes(total(d)) : '' }))),
     h('div', { class: 'l2', text: [d.app, d.growth_7d ? `${signed(d.growth_7d)} in 7 d` : null, schemaText(d) ? `schema ${schemaText(d)}` : null,
       d.integrity ? `integrity ${d.integrity}` : null].filter(Boolean).join(' · ') }))));
+}
+
+function copiesOf(d) {
+  return ((data.snapshot || {}).copies || []).filter((r) => r.belongs_to === d.name);
 }
 
 function detail(d) {
@@ -92,6 +104,9 @@ function detail(d) {
       h('span', { class: 'r' }, h('span', { class: 'pill p-info', text: d.app }))),
     h('dl', { class: 'kv' },
       kv('File', h('span', { class: 'mono wrap', text: d.path })),
+      kv('Found', `${d.found === 'listed' ? 'from the list file' : 'automatically'}${d.first_seen ? `, ${localTime(d.first_seen, true)}` : ''} · ${d.in_use_by ? `held open by ${d.in_use_by}` : 'not in use'}`),
+      d.gone ? kv('Gone', `not found since ${localTime(d.gone_since, true)}; leaves this page after 7 days`) : null,
+      d.error && d.error.startsWith('not opened') ? kv('Not opened', d.error.replace(/^not opened: /, '')) : null,
       d.problems.length ? kv('Needs a look', h('span', { class: dotClass(d) === 'bad' ? 'bad' : 'warn', text: d.problems.join('; ') })) : null,
       kv('Size', d.exists ? `${bytes(d.size)}${d.wal_size ? ` (WAL ${bytes(d.wal_size)})` : ''}${d.growth_7d !== null && d.growth_7d !== undefined ? ` · ${signed(d.growth_7d)} in 7 days` : ''}` : null),
       kv('Changed', d.mtime ? localTime(d.mtime, true) : null),
@@ -99,8 +114,9 @@ function detail(d) {
       kv('Schema', d.schema_version ? h('span', {}, h('span', { class: 'mono', text: d.schema_version.value ?? '—' }), ` (from table ${d.schema_version.table})`)
         : d.user_version ? `user_version ${d.user_version}` : null),
       kv('Integrity', d.integrity ? `${d.integrity} · quick check ${data.taken_at ? ago(data.age_s) : ''}` : null),
-      kv('Last backup', b ? (b.latest ? `${localTime(b.latest.mtime, true)} · ${bytes(b.latest.size)} · ${b.count} copies` : b.error || 'none found') : 'no backup folder'),
-      b ? kv('Backup folder', h('span', { class: 'mono wrap', text: b.folder })) : null),
+      kv('Last backup', b ? (b.latest ? `${localTime(b.latest.mtime, true)} · ${bytes(b.latest.size)} · ${b.count} copies${b.by_name ? ' (found by name)' : ''}` : b.error || 'no copy found') : 'no copy found'),
+      b && b.folder ? kv('Backup folder', h('span', { class: 'mono wrap', text: b.folder })) : null,
+      copiesOf(d).length ? kv('Copies', h('span', {}, `${copiesOf(d).length} next to it · `, h('a', { href: '#/databases/copies', text: 'Copies and leftovers ›' }))) : null),
     tables.length ? h('div', { class: 'ph' }, 'Tables', h('span', { class: 'r', text: `${tables.length} · row counts` })) : null,
     tables.length ? h('dl', { class: 'kv' }, tables.slice(0, 6).flatMap((t) => [
       h('dt', { class: 'mono', text: t.name }), h('dd', { class: 'mono', text: t.rows_note || full(t.rows) })]),
@@ -116,7 +132,7 @@ function readLine() {
 
 function listTab(snap) {
   const list = snap.databases.filter(matches)
-    .sort((a, b) => (b.problems.length > 0) - (a.problems.length > 0) || a.name.localeCompare(b.name));
+    .sort((a, b) => (!!a.gone - !!b.gone) || (b.problems.length > 0) - (a.problems.length > 0) || (!!b.new - !!a.new) || a.name.localeCompare(b.name));
   if (!selected || !snap.databases.some((d) => d.name === selected)) selected = (list[0] || {}).name;
   const errors = (snap.helper || {}).errors || [];
   return [
@@ -129,9 +145,9 @@ function listTab(snap) {
         dataTable('databases', { columns: DB_COLUMNS, rows: list, rowKey: (d) => d.name, selected }),
         cards(list),
         list.length ? null : h('p', { class: 'note', text: 'No database matches.' }),
-        h('div', { class: 'tfoot' }, h('span', { text: `Showing ${list.length} of ${snap.databases.length} · sizes include the WAL file` }))),
+        h('div', { class: 'tfoot' }, h('span', { text: `Showing ${list.length} of ${snap.databases.length} · sizes include the WAL file · a database that disappears stays here as "gone" for 7 days` }))),
       detail(snap.databases.find((d) => d.name === selected)))
-      : h('div', { class: 'pad' }, h('p', { class: 'note', text: 'No database is listed yet. Add them to /etc/smartdevops/databases.conf on the Pi (one line each: name app /path/to/file backup-folder-or--), then press Refresh.' })),
+      : h('div', { class: 'pad' }, h('p', { class: 'note', text: 'No database found yet. The helper looks in /var/lib, /srv, /opt and the home folders about hourly; press Refresh to look now.' })),
   ].filter(Boolean);
 }
 
@@ -155,7 +171,7 @@ const INDEX_COLUMNS = [
 ];
 
 function structureTab(snap) {
-  const readable = snap.databases.filter((d) => d.exists && !d.error);
+  const readable = snap.databases.filter((d) => d.exists && !d.error && !d.gone);
   if (!readable.length) return [h('div', { class: 'pad' }, h('p', { class: 'note', text: 'No readable database yet.' }))];
   const db = readable.find((d) => d.name === selected) || readable[0];
   selected = db.name;
@@ -192,7 +208,7 @@ function structureTab(snap) {
   ];
 }
 
-// ---- Backups and Not listed tabs -----------------------------------------------------------
+// ---- Backups and Copies and leftovers tabs -----------------------------------------------------------
 
 const BACKUP_COLUMNS = [
   { key: 'name', label: 'Database', width: 180, always: true, cell: (d) => h('b', { text: d.name }) },
@@ -206,36 +222,41 @@ const BACKUP_COLUMNS = [
 ];
 
 function backupsTab(snap) {
-  const rows = snap.databases.filter((d) => d.backup);
-  const none = snap.databases.filter((d) => !d.backup).map((d) => d.name);
+  const live = snap.databases.filter((d) => !d.gone);
+  const rows = live.filter((d) => d.backup && (!d.backup.by_name || d.backup.latest));
+  const none = live.filter((d) => !rows.includes(d)).map((d) => d.name);
   return [
-    h('div', { class: 'tbar' }, h('span', { text: `Copies found in each database's backup folder (names, sizes and times only). A copy older than 26 hours is marked.` }),
+    h('div', { class: 'tbar' }, h('span', { text: `Backup copies found on the backup stick by the database's name, or in the folder set in the list file (names, sizes and times only). A copy older than 26 hours is marked.` }),
       h('span', { class: 'spacer' }), columnsButton('dbbackups')),
     h('div', { class: 'pad' }, dataTable('dbbackups', { columns: BACKUP_COLUMNS, rows }),
       h('div', { class: 'cards-s' }, rows.map((d) => h('div', { class: 'mrow' },
         h('div', { class: 'l1' }, d.name, h('span', { class: 'r' }, d.problems.some(isBackupProblem)
           ? h('span', { class: 'pill p-warn', text: d.problems.find(isBackupProblem) }) : h('span', { class: 'muted', text: 'ok' }))),
         h('div', { class: 'l2', text: d.backup.latest ? `${localTime(d.backup.latest.mtime, true)} · ${bytes(d.backup.latest.size)} · ${d.backup.count} copies` : 'no copy found' })))),
-      none.length ? h('div', { class: 'tfoot' }, h('span', { text: `No backup folder set: ${none.join(', ')}` })) : null),
+      none.length ? h('div', { class: 'tfoot' }, h('span', { text: `No copy found: ${none.join(', ')}` })) : null),
   ];
 }
 
-const NL_COLUMNS = [
-  { key: 'path', label: 'File', width: 380, always: true, cls: 'mono', cell: (f) => f.path },
+const COPY_COLUMNS = [
+  { key: 'path', label: 'File', width: 360, always: true, cls: 'mono', cell: (f) => f.path },
   { key: 'size', label: 'Size', width: 90, num: true, cls: 'mono', cell: (f) => bytes(f.size) },
-  { key: 'mtime', label: 'Changed', width: 150, cls: 'mono', cell: (f) => localTime(f.mtime, true) },
-  { key: 'hint', label: 'Hint', width: 200, cls: 'dim', cell: (f) => f.hint },
+  { key: 'mtime', label: 'Changed', width: 140, cls: 'mono', cell: (f) => localTime(f.mtime, true) },
+  { key: 'belongs', label: 'Belongs to', width: 170, cell: (f) => f.belongs_to },
+  { key: 'kind', label: 'Kind', width: 190,
+    cell: (f) => h('span', { class: `pill ${f.kind.startsWith('leftover') ? 'p-warn' : 'p-mute'}`, text: f.kind }) },
 ];
 
-function notListedTab(snap) {
-  const rows = snap.not_listed;
+function copiesTab(snap) {
+  const rows = snap.copies || [];
+  const search = (snap.helper || {}).search;
   return [
-    h('div', { class: 'tbar' }, h('span', { text: 'SQLite files found in the folders you listed, but not on the list. Add them, or hide one with an "ignore /path" line in databases.conf.' }),
-      h('span', { class: 'spacer' }), columnsButton('dbnotlisted')),
-    h('div', { class: 'pad' }, rows.length ? dataTable('dbnotlisted', { columns: NL_COLUMNS, rows }) : h('p', { class: 'note', text: 'Nothing found.' }),
+    h('div', { class: 'tbar' }, h('span', { text: 'SQLite files that are copies, empty, or left by a removed app. Shown so you can tidy up; nothing here is opened or changed.' }),
+      h('span', { class: 'spacer' }), columnsButton('dbcopies')),
+    h('div', { class: 'pad' }, rows.length ? dataTable('dbcopies', { columns: COPY_COLUMNS, rows }) : h('p', { class: 'note', text: 'Nothing found.' }),
       h('div', { class: 'cards-s' }, rows.map((f) => h('div', { class: 'mrow' },
         h('div', { class: 'l1' }, h('span', { class: 'mono wrap', text: f.path })),
-        h('div', { class: 'l2', text: [bytes(f.size), localTime(f.mtime, true), f.hint].filter(Boolean).join(' · ') }))))),
+        h('div', { class: 'l2', text: [f.kind, f.belongs_to ? `of ${f.belongs_to}` : null, bytes(f.size), localTime(f.mtime, true)].filter(Boolean).join(' · ') })))),
+      h('div', { class: 'tfoot' }, h('span', { text: `Searched ${search ? search.roots.join(', ') : '/var/lib, /srv, /opt, /home'}${search && search.stopped ? ` (stopped early: ${search.stopped})` : ''}. Not looked at: hidden folders, caches and system data. Hide a file with an "ignore /path" line in databases.conf.` }))),
   ];
 }
 
@@ -251,7 +272,7 @@ function draw() {
   }
   const snap = data.snapshot;
   const c = data.counts;
-  const dbs = snap.databases;
+  const dbs = snap.databases.filter((d) => !d.gone);
   const problems = dbs.filter((d) => d.problems.length);
   const oldBackup = dbs.filter((d) => d.problems.some(isBackupProblem));
   const tableCount = dbs.reduce((n, d) => n + d.tables.filter((t) => t.type === 'table').length, 0);
@@ -259,26 +280,27 @@ function draw() {
 
   view.append(...[
     h('section', { class: 'kpis' },
-      kpi('Databases', c.databases, `all SQLite · ${c.apps} ${c.apps === 1 ? 'app' : 'apps'}`),
+      kpi('Databases', c.databases, `found automatically · ${c.apps} ${c.apps === 1 ? 'app' : 'apps'}`),
       kpi('Total size', bytes(c.size), `${signed(c.growth_7d) || '+0 B'} in 7 days`),
       kpi('Integrity', `${c.integrity_ok} ok`, badIntegrity ? `${badIntegrity} with a problem` : `quick check, ${ago(data.age_s)}`, badIntegrity ? 'bad' : ''),
       kpi('Backups', oldBackup.length ? `${oldBackup.length} old` : `${c.with_backup} ok`,
-        oldBackup.length ? oldBackup.slice(0, 2).map((d) => d.name).join(', ') : `${dbs.length - c.with_backup} without a backup folder`, oldBackup.length ? 'warn' : ''),
-      kpi('Not listed', c.not_listed, 'files found, not in the list')),
+        oldBackup.length ? oldBackup.slice(0, 2).map((d) => d.name).join(', ') : `${dbs.length - c.with_backup} without a copy found`, oldBackup.length ? 'warn' : ''),
+      kpi('New this week', c.new, c.new ? dbs.filter((d) => d.new).slice(0, 2).map((d) => d.name).join(', ') : `${c.copies} copies and leftovers`)),
     tab === 'list' ? viewButtons([
-      { key: 'all', label: 'All', count: dbs.length },
+      { key: 'all', label: 'All', count: snap.databases.length },
       { key: 'problem', label: 'Problems', count: problems.length },
-      { key: 'backup', label: 'With backup', count: c.with_backup },
-      { key: 'nobackup', label: 'No backup', count: dbs.length - c.with_backup },
+      { key: 'new', label: 'New', count: c.new },
+      { key: 'inuse', label: 'In use', count: c.in_use },
+      { key: 'notinuse', label: 'Not in use', count: dbs.length - c.in_use },
     ], filter) : null,
     folderTabs([
       { key: 'list', label: 'Databases', count: problems.length || dbs.length, warn: problems.length > 0, href: '#/databases' },
       { key: 'structure', label: 'Structure', count: `${tableCount} tables`, href: '#/databases/structure' },
       { key: 'backups', label: 'Backups', count: c.with_backup, warn: oldBackup.length > 0, href: '#/databases/backups' },
-      { key: 'notlisted', label: 'Not listed', count: c.not_listed, href: '#/databases/notlisted' },
+      { key: 'copies', label: 'Copies and leftovers', count: c.copies, href: '#/databases/copies' },
     ], tab),
     h('div', { class: 'tabbody', role: 'tabpanel' }, ...(tab === 'structure' ? structureTab(snap) : tab === 'backups' ? backupsTab(snap)
-      : tab === 'notlisted' ? notListedTab(snap) : listTab(snap))),
+      : tab === 'copies' ? copiesTab(snap) : listTab(snap))),
   ].filter(Boolean));
   const q = document.getElementById('db-q');
   if (q) {

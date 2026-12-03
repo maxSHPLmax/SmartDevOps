@@ -1,16 +1,19 @@
-"""Root-only databases helper (S3, D33): metadata of the listed SQLite files, never their rows.
+"""Root-only databases helper (S3, D33; S3b, D36): metadata of SQLite files, never their rows.
 
 Runs as `smartdevops-dbs.service` (root, oneshot, read-only file system view), hourly and when the app
-asks for a refresh. For each database in the list (D34) it opens the file with `mode=ro` and reads only
-sizes, settings, the schema, a row count per table and `PRAGMA quick_check`, each under a time limit.
-It looks at backup folders by name, size and time only, and lists other SQLite files next to the listed
-ones. Everything is masked and written to one JSON file that the app may read.
+asks for a refresh. It finds SQLite files by itself in /var/lib, /srv, /opt and /home (D36), tells which
+service holds each one open (paths of /proc/<pid>/fd and the unit from /proc/<pid>/cgroup only), sorts
+copies and leftovers from databases, and opens each database with `mode=ro` to read only sizes, settings,
+the schema, a row count per table and `PRAGMA quick_check`, each under a time limit. Backup copies are
+looked for by name, size and time only. The optional list file (D34) adds overrides. Everything is masked
+and written to one JSON file that the app may read.
 
     python3 -m smartdevops.db_helper            (writes $SDO_DBS_DIR/dbs.json)
 """
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import sqlite3
 import sys
@@ -19,15 +22,29 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .mask import mask_obj
-from .ports_helper import write_atomic
+from .ports_helper import unit_of, write_atomic
 from .store import iso, utcnow
 
-DB_SUFFIXES = (".db", ".sqlite", ".sqlite3")
+DB_SUFFIXES = (".db", ".sqlite", ".sqlite3", ".db3")
+SQLITE_HEADER = b"SQLite format 3" + bytes(1)
+ROOTS = ("/var/lib", "/srv", "/opt", "/home")
+MAX_DEPTH = 5
+WALK_SECONDS = 30.0
+MAX_FILES = 2000
+SKIP_NAMES = {"cache", "Cache", "caches", "tmp", "temp", "node_modules", "__pycache__", "site-packages", "venv", "lost+found"}
+SKIP_PATHS = ("/var/lib/dpkg", "/var/lib/apt", "/var/lib/PackageKit", "/var/lib/snapd", "/var/lib/wtmpdb",
+              "/var/lib/systemd", "/var/lib/smartdevops-ports", "/var/lib/smartdevops-dbs", "/var/lib/docker",
+              "/var/lib/containerd", "/var/lib/flatpak", "/var/lib/ucf", "/var/lib/polkit-1", "/var/lib/NetworkManager",
+              "/var/lib/bluetooth", "/var/lib/fwupd")
+UNIT_DIRS = ("/etc/systemd/system", "/lib/systemd/system", "/usr/lib/systemd/system", "/run/systemd/system")
+COPY_NAME = re.compile(r"(?:^|[^a-z])(copy|backup|bak|old|orig|before|pre[-_]?update)(?:[^a-z]|$)|(?<!\d)(\d{8}|\d{4}-\d{2}-\d{2})(?!\d)", re.I)
+BACKUP_ROOT = "/mnt/backup"
+BACKUP_DEPTH = 2
+NEW_DAYS = 7
 VERSION_TABLES = ("schema_version", "alembic_version", "migrations", "__migrations", "schema_migrations")
 COUNT_SECONDS = 5.0
 CHECK_SECONDS = 30.0
 STALE_DAYS = 90
-COPY_WORDS = ("copy", "bak", "backup", "old", "orig", "tmp")
 PROGRESS_STEPS = 20000     # SQLite VM steps between two looks at the clock
 
 
@@ -165,11 +182,55 @@ def backup_state(folder: str | None) -> dict | None:
                                                    "mtime": _mtime(latest.stat())}}
 
 
+def backup_files(root: str | None, depth: int = BACKUP_DEPTH) -> list[os.DirEntry] | None:
+    """Every file on the backup mount, up to `depth` folders down. None when the mount cannot be read."""
+    if not root:
+        return None
+    out: list = []
+
+    def walk(folder: str, level: int) -> None:
+        try:
+            entries = list(os.scandir(folder))
+        except OSError:
+            if level == 0:
+                raise
+            return
+        for e in entries:
+            if e.is_file(follow_symlinks=False):
+                out.append(e)
+            elif level < depth and e.is_dir(follow_symlinks=False) and not e.name.startswith("."):
+                walk(e.path, level + 1)
+
+    try:
+        walk(root, 0)
+    except OSError:
+        return None
+    return out
+
+
+def backup_by_name(path: str, files: list[os.DirEntry] | None, root: str | None) -> dict | None:
+    """Copies on the backup mount whose name starts with the database's file stem (D36)."""
+    if files is None:
+        return {"folder": root, "error": "backup mount not readable", "count": 0, "latest": None, "by_name": True} if root else None
+    stem = os.path.basename(path).split(".")[0].lower()
+    if len(stem) < 3:
+        return None
+    hits = [e for e in files if e.name.lower().startswith(stem)]
+    if not hits:
+        return {"folder": root, "error": None, "count": 0, "latest": None, "by_name": True}
+    latest = max(hits, key=lambda e: e.stat().st_mtime)
+    folders = {os.path.dirname(e.path) for e in hits}
+    return {"folder": folders.pop() if len(folders) == 1 else root, "error": None, "count": len(hits), "by_name": True,
+            "latest": {"name": latest.name, "size": latest.stat().st_size, "mtime": _mtime(latest.stat())}}
+
+
 def inspect(db: dict, count_seconds: float = COUNT_SECONDS, check_seconds: float = CHECK_SECONDS) -> dict:
     path = db["path"]
     out = {**db, "exists": False, "error": None, "size": None, "wal_size": None, "mtime": None,
            "page_size": None, "page_count": None, "journal_mode": None, "encoding": None, "user_version": None,
-           "schema_version": None, "integrity": None, "tables": [], "backup": backup_state(db.get("backup"))}
+           "schema_version": None, "integrity": None, "tables": []}
+    if "backup" not in db or isinstance(db.get("backup"), (str, type(None))):
+        out["backup"] = backup_state(db.get("backup"))
     try:
         st = os.stat(path)
     except OSError as exc:
@@ -205,35 +266,194 @@ def inspect(db: dict, count_seconds: float = COUNT_SECONDS, check_seconds: float
     return out
 
 
-# ---- files next to the listed ones --------------------------------------------------------
+# ---- finding the files (D36) --------------------------------------------------------------
 
-def not_listed(dbs: list[dict], ignored: set[str], now: datetime) -> list[dict]:
-    listed = {d["path"] for d in dbs}
-    folders = sorted({os.path.dirname(d["path"]) for d in dbs})
-    out = []
-    for folder in folders:
+def is_sqlite(path: str, size: int) -> bool:
+    if size < 512:
+        return False
+    try:
+        with open(path, "rb") as f:
+            return f.read(16) == SQLITE_HEADER
+    except OSError:
+        return False
+
+
+def walk(roots=ROOTS, max_depth: int = MAX_DEPTH, seconds: float = WALK_SECONDS, max_files: int = MAX_FILES,
+         skip_paths=SKIP_PATHS, clock=time.monotonic) -> tuple[list[dict], dict]:
+    """SQLite files (by suffix, then by header) and empty files with a database suffix under the roots.
+    Never follows a symlink, never leaves the root's file system, skips hidden, cache and system folders."""
+    deadline = clock() + seconds
+    found: list[dict] = []
+    info = {"roots": list(roots), "stopped": None, "folders": 0}
+    skip = tuple(os.path.normpath(p) for p in skip_paths)
+
+    def visit(folder: str, level: int, dev: int) -> None:
+        if info["stopped"]:
+            return
+        if clock() > deadline:
+            info["stopped"] = "time limit"
+            return
+        info["folders"] += 1
         try:
-            entries = list(os.scandir(folder))
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            return
+        for e in entries:
+            if info["stopped"]:
+                return
+            if e.name.startswith("."):
+                continue
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    p = os.path.normpath(e.path)
+                    if (level < max_depth and e.name not in SKIP_NAMES and not p.startswith(skip)
+                            and os.lstat(e.path).st_dev == dev):
+                        visit(e.path, level + 1, dev)
+                    continue
+                if not e.is_file(follow_symlinks=False) or not e.name.lower().endswith(DB_SUFFIXES):
+                    continue
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if st.st_size == 0 or is_sqlite(e.path, st.st_size):
+                found.append({"path": os.path.normpath(e.path), "size": st.st_size, "mtime": _mtime(st)})
+                if len(found) >= max_files:
+                    info["stopped"] = "file limit"
+                    return
+
+    for root in roots:
+        try:
+            dev = os.stat(root).st_dev
         except OSError:
             continue
-        for e in entries:
-            p = os.path.normpath(e.path)
-            if not e.name.lower().endswith(DB_SUFFIXES) or p in listed or p in ignored or not e.is_file(follow_symlinks=False):
+        visit(root, 1, dev)
+    return found, info
+
+
+def open_files(paths: set[str], proc: Path = Path("/proc"), readlink=os.readlink) -> dict[str, str]:
+    """path -> unit of a process that holds it open. Reads only the targets of /proc/<pid>/fd links."""
+    held: dict[str, str] = {}
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit()]
+    except OSError:
+        return held
+    for pid in pids:
+        try:
+            fds = os.listdir(proc / pid / "fd")
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                target = readlink(proc / pid / "fd" / fd)
+            except OSError:
                 continue
-            st = e.stat()
-            age = (now - datetime.fromtimestamp(st.st_mtime, timezone.utc)).days
-            hint = ("empty file" if st.st_size == 0
-                    else "looks like a copy" if any(w in e.name.lower() for w in COPY_WORDS)
-                    else "not changed for %d days" % age if age >= STALE_DAYS else "")
-            out.append({"path": p, "size": st.st_size, "mtime": _mtime(st), "hint": hint})
-    return sorted(out, key=lambda r: r["path"])
+            target = os.path.normpath(target)
+            if target in paths and target not in held:
+                unit = unit_of(int(pid), proc)
+                held[target] = unit or "a process outside a service"
+    return held
 
 
-def collect(conf_text: str, now: datetime | None = None, **limits) -> dict:
+def unit_exists(name: str, unit_dirs=UNIT_DIRS) -> bool:
+    name = name.lower()
+    for d in unit_dirs:
+        try:
+            if any(f.lower().startswith(name) and f.endswith((".service", ".timer")) for f in os.listdir(d)):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def app_folder(path: str, roots=ROOTS) -> tuple[str | None, str | None]:
+    """(root, first folder under it) for /var/lib/<x>/..., /srv/<x>/..., /opt/<x>/...; for /home/<user>/<x>/... the <x>."""
+    for root in roots:
+        root = os.path.normpath(root)
+        if path.startswith(root + os.sep):
+            parts = path[len(root) + 1:].split(os.sep)
+            if os.path.basename(root) == "home":
+                parts = parts[1:]
+            return root, (parts[0] if len(parts) > 1 else None)
+    return None, None
+
+
+def classify(files: list[dict], held: dict[str, str], listed: dict[str, dict], roots=ROOTS,
+             unit_dirs=UNIT_DIRS) -> tuple[list[dict], list[dict]]:
+    """Splits found files into databases and copies or leftovers (D36). Copies and leftovers are never opened."""
+    dbs, rest = [], []
+    for f in files:
+        p = f["path"]
+        name = os.path.basename(p)
+        if p in listed or p in held:
+            dbs.append(f)
+        elif f["size"] == 0:
+            rest.append({**f, "kind": "empty file"})
+        elif COPY_NAME.search(name):
+            rest.append({**f, "kind": "copy before an update" if "pre" in name.lower() and "update" in name.lower() else "old copy"})
+        else:
+            root, folder = app_folder(p, roots)
+            if root and os.path.basename(root) in ("lib", "opt") and folder and not unit_exists(folder, unit_dirs):
+                rest.append({**f, "kind": "leftover of a removed app"})
+            else:
+                dbs.append(f)
+    by_folder: dict[str, list[str]] = {}
+    for d in dbs:
+        by_folder.setdefault(os.path.dirname(d["path"]), []).append(d["path"])
+    for r in rest:
+        same = by_folder.get(os.path.dirname(r["path"]), [])
+        stem = os.path.basename(r["path"]).lower()
+        match = next((x for x in same if stem.startswith(os.path.basename(x).split(".")[0].lower())), None)
+        r["belongs_to"] = match or (same[0] if len(same) == 1 and r["kind"] != "empty file" else None)
+    return dbs, rest
+
+
+def unique_names(paths: list[str]) -> dict[str, str]:
+    """A short name per database: the file name, or parent/file name where two files share a name."""
+    base: dict[str, list[str]] = {}
+    for p in paths:
+        base.setdefault(os.path.basename(p), []).append(p)
+    out = {}
+    for b, ps in base.items():
+        for p in ps:
+            out[p] = b if len(ps) == 1 else "%s/%s" % (os.path.basename(os.path.dirname(p)), b)
+    return out
+
+
+def collect(conf_text: str, now: datetime | None = None, roots=ROOTS, proc: Path = Path("/proc"),
+            unit_dirs=UNIT_DIRS, backup_root: str | None = BACKUP_ROOT, skip_paths=SKIP_PATHS,
+            walk_seconds: float = WALK_SECONDS, max_files: int = MAX_FILES, max_depth: int = MAX_DEPTH,
+            readlink=os.readlink, **limits) -> dict:
     now = now or utcnow()
-    dbs, ignored, errors = parse_conf(conf_text)
-    result = {"written_at": iso(now), "databases": [inspect(d, **limits) for d in dbs],
-              "not_listed": not_listed(dbs, ignored, now), "errors": errors}
+    conf, ignored, errors = parse_conf(conf_text)
+    listed = {d["path"]: d for d in conf}
+    found, search = walk(roots, max_depth, walk_seconds, max_files, skip_paths)
+    known = {f["path"] for f in found}
+    for p in listed:
+        if p not in known:                   # listed outside the searched folders, or missing
+            found.append({"path": p, "size": None, "mtime": None})
+    found = [f for f in found if f["path"] not in ignored]
+    held = open_files({f["path"] for f in found}, proc, readlink)
+    dbs, rest = classify(found, held, listed, roots, unit_dirs)
+    names = unique_names([d["path"] for d in dbs])
+    bfiles = backup_files(backup_root)
+    databases = []
+    for f in dbs:
+        p = f["path"]
+        over = listed.get(p, {})
+        unit = held.get(p)
+        _, folder = app_folder(p, roots)
+        entry = {"name": over.get("name") or names[p], "app": over.get("app") or (unit or "").removesuffix(".service") or folder or "-",
+                 "path": p, "found": "listed" if over else "auto", "in_use_by": unit}
+        if over.get("backup"):
+            entry["backup"] = over["backup"]
+        else:
+            entry["backup"] = backup_by_name(p, bfiles, backup_root)
+        databases.append(inspect(entry, **limits))
+    for r in rest:
+        if r["belongs_to"]:
+            r["belongs_to"] = names.get(r["belongs_to"], os.path.basename(r["belongs_to"]))
+    result = {"written_at": iso(now), "databases": sorted(databases, key=lambda d: d["name"]),
+              "copies": sorted(rest, key=lambda r: r["path"]), "search": search, "errors": errors}
     return mask_obj(result)
 
 
@@ -244,13 +464,14 @@ def main() -> int:
         text = conf.read_text(encoding="utf-8")
     except FileNotFoundError:
         text = ""
-    data = collect(text)
-    if not text:
-        data["errors"].append("no list: %s is missing" % conf)
+    roots = tuple(r for r in os.environ.get("SDO_DBS_ROOTS", "").split(os.pathsep) if r) or ROOTS
+    data = collect(text, roots=roots, proc=Path(os.environ.get("SDO_DBS_PROC", "/proc")),
+                   backup_root=os.environ.get("SDO_DBS_BACKUP_ROOT", BACKUP_ROOT) or None)
     write_atomic(out_dir / "dbs.json", data)
     bad = [d["name"] for d in data["databases"] if d["error"]]
-    print("dbs.json: %d databases, %d not listed%s%s" % (
-        len(data["databases"]), len(data["not_listed"]),
+    print("dbs.json: %d databases, %d copies or leftovers%s%s%s" % (
+        len(data["databases"]), len(data["copies"]),
+        (", search stopped: " + data["search"]["stopped"]) if data["search"]["stopped"] else "",
         (", unreadable: " + ", ".join(bad)) if bad else "",
         (", list errors: " + "; ".join(data["errors"])) if data["errors"] else ""))
     return 0

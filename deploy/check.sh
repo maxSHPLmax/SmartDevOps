@@ -20,4 +20,4 @@ echo "== Ports helper"; systemctl list-timers smartdevops-ports.timer --no-pager
 echo "== Databases helper"; systemctl list-timers smartdevops-dbs.timer --no-pager --no-legend
                      systemctl show smartdevops-dbs --property=Result,ExecMainExitTimestamp --no-pager
                      journalctl -u smartdevops-dbs -n 20 -o cat --no-pager 2>/dev/null | grep -E '^dbs.json' | tail -1 | grep . || echo "no run logged yet"
-                     [ -f "$ETC/databases.conf" ] && echo "list: $(grep -cvE '^[[:space:]]*(#|$|ignore )' "$ETC/databases.conf") databases" || echo "no list at $ETC/databases.conf"
+                     [ -f "$ETC/databases.conf" ] && echo "overrides: $(grep -cvE '^[[:space:]]*(#|$)' "$ETC/databases.conf") lines in $ETC/databases.conf"

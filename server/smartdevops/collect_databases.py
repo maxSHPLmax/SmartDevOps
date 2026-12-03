@@ -1,8 +1,8 @@
-"""Collector `databases` (S3, US3): reads the file written by the root databases helper (db_helper.py).
+"""Collector `databases` (S3, S3b): reads the file written by the root databases helper (db_helper.py).
 
 Non-root. About hourly and on Refresh (D26). Stores a masked snapshot (`kind = 'databases'`), samples
-`dbsize:<name>` for the 7-day growth, and marks tables and columns whose structure changed, keeping the
-mark for 30 days.
+`dbsize:<name>` for the 7-day growth, marks tables and columns whose structure changed (kept 30 days),
+and marks databases that are new or gone (kept 7 days, D36).
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ WATCH_SECONDS = 60          # the helper file is checked this often, so a Refres
 REFRESH_MIN_SECONDS = 30
 KEEP_DAYS = 30
 BACKUP_WARN_HOURS = 26
+NEW_DAYS = 7
 
 log = logging.getLogger("smartdevops.databases")
 
@@ -71,6 +72,32 @@ def mark_changes(new: list[dict], old: list[dict] | None, taken: str, now: datet
                 t["changed_at"] = p["changed_at"]
 
 
+def mark_new_and_gone(new: list[dict], old: list[dict] | None, taken: str, now: datetime) -> None:
+    """`first_seen` on each database (None for those there before S3b or before the first run); a database
+    that is no longer found is kept as `gone` for NEW_DAYS."""
+    cutoff = now - timedelta(days=NEW_DAYS)
+    if old is None:
+        for d in new:
+            d["first_seen"] = None
+        return
+    prev = {d["name"]: d for d in old}
+    names = {d["name"] for d in new}
+    for d in new:
+        p = prev.get(d["name"])
+        d["first_seen"] = taken if p is None or p.get("gone") else p.get("first_seen")
+    for p in old:
+        if p["name"] in names:
+            continue
+        since = p.get("gone_since") or taken
+        if (_parse(since) or now) > cutoff:
+            new.append({**p, "gone": True, "gone_since": since})
+
+
+def is_new(d: dict, now: datetime) -> bool:
+    seen = _parse(d.get("first_seen"))
+    return bool(seen) and not d.get("gone") and now - seen < timedelta(days=NEW_DAYS)
+
+
 @dataclass
 class DatabasesCollector:
     store: Store
@@ -97,7 +124,7 @@ class DatabasesCollector:
             data["ok"] = isinstance(data.get("databases"), list)
             return data
         except (OSError, ValueError, KeyError, TypeError):
-            return {"ok": False, "databases": [], "not_listed": [], "errors": ["helper file missing or unreadable"], "age_s": None}
+            return {"ok": False, "databases": [], "copies": [], "errors": ["helper file missing or unreadable"], "age_s": None}
 
     def _previous(self) -> list[dict] | None:
         conn = self.store.open()
@@ -105,7 +132,11 @@ class DatabasesCollector:
             row = conn.execute("SELECT json FROM snapshot WHERE kind = 'databases' ORDER BY id DESC LIMIT 1").fetchone()
         finally:
             conn.close()
-        return json.loads(row[0]).get("databases") if row else None
+        if not row:
+            return None
+        snap = json.loads(row[0])
+        snap["_s3b"] = "copies" in snap          # snapshots written before S3b do not count for new and gone
+        return snap
 
     def run_once(self) -> dict:
         self.seen_mtime = self._mtime()
@@ -114,13 +145,16 @@ class DatabasesCollector:
         taken = iso(now)
         snap = mask_obj({
             "databases": data.get("databases") or [],
-            "not_listed": data.get("not_listed") or [],
+            "copies": data.get("copies") or [],
             "helper": {"ok": data["ok"], "age_s": data.get("age_s"), "written_at": data.get("written_at"),
-                       "errors": data.get("errors") or []},
+                       "errors": data.get("errors") or [], "search": data.get("search")},
         })
-        mark_changes(snap["databases"], self._previous(), taken, now)
+        previous = self._previous()
+        mark_changes(snap["databases"], previous["databases"] if previous else None, taken, now)
+        if data["ok"]:
+            mark_new_and_gone(snap["databases"], previous["databases"] if previous and previous["_s3b"] else None, taken, now)
         samples = [(taken, "dbsize:" + d["name"], float((d.get("size") or 0) + (d.get("wal_size") or 0)))
-                   for d in snap["databases"] if d.get("exists")]
+                   for d in snap["databases"] if d.get("exists") and not d.get("gone")]
         cutoff = iso(now - timedelta(days=KEEP_DAYS))
         with self.store.lock:
             conn = self.store.open()
@@ -194,22 +228,33 @@ def growth_7d(store: Store, now: datetime) -> dict[str, float]:
 
 def problems(db: dict, now: datetime) -> list[str]:
     out = []
+    if db.get("gone"):
+        return out
     if not db.get("exists"):
         out.append("file missing" if db.get("error") == "missing" else "cannot read: %s" % (db.get("error") or "?"))
-    elif db.get("error"):
+    elif db.get("error") and not db["error"].startswith("not opened"):   # a stopped app's WAL file: shown, no alarm
         out.append("cannot read: %s" % db["error"])
     if db.get("integrity") not in (None, "ok", "too slow"):
         out.append("integrity: %s" % db["integrity"])
     b = db.get("backup")
     if b:
         latest = _parse(((b.get("latest") or {}).get("mtime")))
-        if b.get("error"):
+        if b.get("error") and not b.get("by_name"):
             out.append("backup folder: %s" % b["error"])
+        elif b.get("error"):
+            pass
         elif latest is None:
-            out.append("no backup copy found")
+            if not b.get("by_name"):           # a folder set in the list; found by name (D36): no copy is no alarm
+                out.append("no backup copy found")
         elif now - latest > timedelta(hours=BACKUP_WARN_HOURS):
             out.append("last backup %d h ago" % ((now - latest).total_seconds() // 3600))
     return out
+
+
+def has_backup(d: dict) -> bool:
+    """A backup folder set in the list, or copies found by name (D36)."""
+    b = d.get("backup")
+    return bool(b) and (not b.get("by_name") or bool(b.get("latest")))
 
 
 def databases_view(store: Store, now: datetime | None = None) -> dict:
@@ -226,7 +271,10 @@ def databases_view(store: Store, now: datetime | None = None) -> dict:
     for d in snap["databases"]:
         d["growth_7d"] = grow.get(d["name"])
         d["problems"] = problems(d, now)
-    dbs = snap["databases"]
+        d["new"] = is_new(d, now)
+    snap.setdefault("copies", snap.pop("not_listed", []))
+    alldbs = snap["databases"]
+    dbs = [d for d in alldbs if not d.get("gone")]
     taken = _parse(row[0])
     return {
         "snapshot": snap,
@@ -239,9 +287,12 @@ def databases_view(store: Store, now: datetime | None = None) -> dict:
             "growth_7d": sum(v for v in grow.values() if v is not None),
             "integrity_ok": sum(1 for d in dbs if d.get("integrity") == "ok"),
             "problems": sum(1 for d in dbs if d["problems"]),
-            "with_backup": sum(1 for d in dbs if d.get("backup")),
+            "with_backup": sum(1 for d in dbs if has_backup(d)),
             "backup_old": sum(1 for d in dbs if any(p.startswith(("last backup", "no backup copy")) for p in d["problems"])),
-            "not_listed": len(snap["not_listed"]),
+            "copies": len(snap["copies"]),
+            "new": sum(1 for d in dbs if d["new"]),
+            "in_use": sum(1 for d in dbs if d.get("in_use_by")),
+            "gone": len(alldbs) - len(dbs),
         },
     }
 
@@ -252,6 +303,9 @@ def attention(view: dict) -> list[dict]:
     if not snap:
         return items
     for d in snap["databases"]:
+        if d.get("new"):
+            items.append({"level": "info", "area": "Databases", "title": "New database found: %s" % d["name"],
+                          "why": "in use by %s" % d["in_use_by"] if d.get("in_use_by") else "not in use"})
         for p in d.get("problems", []):
             bad = p.startswith(("file missing", "integrity", "cannot read"))
             items.append({"level": "bad" if bad else "warn", "area": "Databases", "title": "%s: %s" % (d["name"], p),

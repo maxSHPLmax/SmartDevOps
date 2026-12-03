@@ -52,15 +52,15 @@ def build_app(config, collector=None, services=None, databases=None, start=False
             dbs = dbv["snapshot"]["databases"]
             data["databases"] = {"counts": dbv["counts"],
                                  "top": [{"name": d["name"], "app": d["app"], "size": (d.get("size") or 0) + (d.get("wal_size") or 0),
-                                          "problems": d["problems"]}
-                                         for d in sorted(dbs, key=lambda d: (not d["problems"], -((d.get("size") or 0))))[:4]]}
+                                          "problems": d["problems"], "new": d["new"]}
+                                         for d in sorted([d for d in dbs if not d.get("gone")], key=lambda d: (not d["problems"], -((d.get("size") or 0))))[:4]]}
         if view.get("snapshot"):
             extra = collect_services.attention(view) + extra
         if extra:
             data["attention"] = sorted(data.get("attention", []) + extra,
                                        key=lambda i: {"bad": 0, "warn": 1}.get(i["level"], 2))
             if data.get("status") not in (None, "unknown"):
-                levels = {i["level"] for i in data["attention"]}
+                levels = {i["level"] for i in data["attention"]} - {"info"}
                 data["status"] = "bad" if "bad" in levels else "warn" if levels else "ok"
         if view.get("snapshot"):
             units = view["snapshot"]["units"]

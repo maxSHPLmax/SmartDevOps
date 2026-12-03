@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look) and S3 databases (SQLite files: size, growth, schema, integrity, backups). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups) and S3b (databases found automatically). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -43,18 +43,19 @@ SDO_OWN_UNITS=app-one,app-two
 
 The install also sets up the root ports helper (`smartdevops-ports.service`, hourly timer and a `.path` unit for Refresh). It reads which program and unit holds each listening port and writes `/var/lib/smartdevops-ports/ports.json`; the app only reads that file.
 
-### Databases list (S3)
+### Databases (S3, S3b)
 
-The Databases page shows only the SQLite files you list in `/etc/smartdevops/databases.conf` (the install creates it from `deploy/databases.conf.example` and never overwrites it). One line per database:
+Databases are found automatically: about hourly, and on Refresh, the root databases helper (`smartdevops-dbs.service`) looks in `/var/lib`, `/srv`, `/opt` and the home folders for SQLite files (by file ending, then by the SQLite header), up to 5 folders deep. It skips hidden folders, caches and system data. It shows which service holds each file open, sorts copies (`pre-update`, `backup`, `before`, a date in the name), empty files and leftovers of removed apps onto the "Copies and leftovers" tab, and looks for backup copies by name on the backup drive. A new app's database appears on its own, marked "new" for 7 days.
+
+Each database is opened read-only (`mode=ro`) for sizes, settings, the schema, row counts per table and `PRAGMA quick_check`, never rows. A database in WAL mode whose app is stopped (no `-wal` and `-shm` files) is not opened, because SQLite would create those files.
+
+`/etc/smartdevops/databases.conf` is optional (the install creates it from `deploy/databases.conf.example` and never overwrites it). Use it only to give a database a name, an app or a backup folder, to add one outside the searched folders, or to hide a file:
 
 ```
 # name     app         file                               backup folder (or -)
 notes      notes-api   /srv/notes/data/notes.db           /mnt/backup/notes
-metrics    metrics-db  /var/lib/metrics/metrics.sqlite3   -
 ignore /srv/notes/data/notes-old.db
 ```
-
-Edit it with `sudo nano /etc/smartdevops/databases.conf`, then press Refresh on the page (the result shows within a minute). The root databases helper (`smartdevops-dbs.service`, hourly timer and a `.path` unit for Refresh) opens each file read-only (`mode=ro`) and reads sizes, settings, the schema, row counts per table and `PRAGMA quick_check`, never rows. A database in WAL mode whose app is stopped (no `-wal` and `-shm` files) is not opened, because SQLite would create those files. Other SQLite files in the same folders show on the "Not listed" tab; hide one with an `ignore` line.
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

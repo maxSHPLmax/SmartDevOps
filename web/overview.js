@@ -116,7 +116,7 @@ function attentionCard(items) {
       ? h('div', { class: 'rows' }, items.map((i) => h('div', { class: 'row' },
         h('span', { class: `s ${i.level}` }),
         h('div', {}, h('div', { class: 'nm', text: i.title }), i.why ? h('div', { class: 'why', text: i.why }) : null),
-        h('span', { class: 'r' }, h('span', { class: `pill ${i.level === 'bad' ? 'p-bad' : pill[i.area] || 'p-warn'}`, text: i.area })))))
+        h('span', { class: 'r' }, h('span', { class: `pill ${i.level === 'bad' ? 'p-bad' : i.level === 'info' ? 'p-info' : pill[i.area] || 'p-warn'}`, text: i.area })))))
       : h('p', { class: 'muted', text: 'Nothing right now.' }));
 }
 
@@ -156,7 +156,7 @@ function databasesTile(db) {
       h('span', {}, h('b', { text: bytes(c.size) }), 'in total'),
       h('span', {}, h('b', { text: String(c.problems) }), 'need a look')),
     h('div', { class: 'rows' }, db.top.map((d) => h('div', { class: 'row' },
-      h('span', { class: `s ${dbLevel(d)}` }), h('span', { class: 'nm', text: d.name }),
+      h('span', { class: `s ${dbLevel(d)}` }), h('span', { class: 'nm', text: d.name }), d.new ? h('span', { class: 'pill p-info', text: 'new' }) : null,
       h('span', { class: 'r' }, d.problems.length ? h('span', { class: `pill p-${dbLevel(d)}`, text: d.problems[0] })
         : h('span', { class: 'meta hide-s', text: bytes(d.size) }))))));
 }

@@ -1,17 +1,17 @@
-# SmartDevOps: the SQLite databases to show (D34). Installed once to /etc/smartdevops/databases.conf
-# (root:smartdevops, 0640); install.sh never overwrites it. Edit with: sudo nano /etc/smartdevops/databases.conf
+# SmartDevOps: optional overrides for the Databases page (D34, D36). Installed once to
+# /etc/smartdevops/databases.conf (root:smartdevops, 0640); install.sh never overwrites it.
+# Edit with: sudo nano /etc/smartdevops/databases.conf
 #
-# One database per line:   name   app   /full/path/to/file   backup-folder-or--
-#   name    short name shown on the page (no spaces)
-#   app     the app or service it belongs to
-#   path    the database file; it is opened read-only (mode=ro) and its rows are never read
-#   backup  folder that holds its backup copies (only names, sizes and times are looked at), or - for none
+# You do not need to list anything: SQLite files in /var/lib, /srv, /opt and the home folders are found
+# automatically about hourly and on Refresh. Use this file only to:
+#
+#   give a database a name, an app or a backup folder (or add one outside the searched folders):
+#     name   app   /full/path/to/file   backup-folder-or--
+#   hide a file from the page:
+#     ignore /full/path/to/file
+#
 # Quote a path with spaces: "/srv/my app/data.db"
-#
-# Other SQLite files in the same folders show on the "Not listed" tab. Hide one with:
-#   ignore /full/path/to/file
 #
 # Examples (synthetic, replace with your own):
 # notes    notes-api    /srv/notes/data/notes.db          /mnt/backup/notes
-# metrics  metrics-db   /var/lib/metrics/metrics.sqlite3  -
 # ignore /srv/notes/data/notes-old.db

@@ -86,12 +86,12 @@ if [ "$DRY" = 0 ] && ! systemctl is-active --quiet smartdevops 2>/dev/null; then
   fi
 fi
 
-say "Databases list $ETC/databases.conf"
+say "Databases overrides $ETC/databases.conf (optional; databases are found automatically)"
 if [ -f "$ETC/databases.conf" ]; then
   echo "    keeping the existing file"
 else
   run install -m 0640 -o root -g smartdevops "$HERE/databases.conf.example" "$ETC/databases.conf"
-  echo "    created from the example: add your databases with  sudo nano $ETC/databases.conf"
+  echo "    created from the example (only needed for a name, a backup folder or ignore lines)"
 fi
 
 say "Backup folder"
@@ -115,6 +115,15 @@ if [ -n "$EFFBACKUP" ]; then
     echo "    would write: $UNITS/smartdevops-backup.service.d/backup-dir.conf (ReadWritePaths=-$EFFBACKUP)"
   else
     printf '[Service]\nReadWritePaths=-%s\n' "$EFFBACKUP" > "$UNITS/smartdevops-backup.service.d/backup-dir.conf"
+  fi
+  # The databases helper looks for backup copies by name on the same drive (D36).
+  run install -d -m 0755 "$UNITS/smartdevops-dbs.service.d"
+  if [ "$DRY" = 1 ]; then
+    echo "    would write: $UNITS/smartdevops-dbs.service.d/backup-root.conf (SDO_DBS_BACKUP_ROOT=$PARENT)"
+  else
+    printf '[Service]
+Environment=SDO_DBS_BACKUP_ROOT=%s
+' "$PARENT" > "$UNITS/smartdevops-dbs.service.d/backup-root.conf"
   fi
 else
   echo "    no backup folder set: the daily backup is not enabled"

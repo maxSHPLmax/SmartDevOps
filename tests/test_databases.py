@@ -13,6 +13,8 @@ from smartdevops import collect_databases as cd
 from smartdevops import config, db_helper as dh, mask
 from smartdevops.store import Store, iso
 
+ISOLATED = {"roots": (), "proc": Path("/nonexistent-proc"), "backup_root": None, "unit_dirs": ()}
+
 NOW = datetime(2026, 12, 3, 8, 0, 0, tzinfo=timezone.utc)
 SECRET_ROW = "row-value-that-must-never-leave-the-file-7f3a"
 
@@ -148,7 +150,7 @@ class HelperTests(unittest.TestCase):
     def test_rows_are_never_read(self):
         path = self.db()
         conf = "app app-one %s -\n" % path.as_posix()
-        out = json.dumps(dh.collect(conf, now=NOW))
+        out = json.dumps(dh.collect(conf, now=NOW, **ISOLATED))
         self.assertNotIn(SECRET_ROW, out)
         self.assertNotIn("dev-a", out)
 
@@ -199,29 +201,13 @@ class HelperTests(unittest.TestCase):
         self.assertIsNotNone(dh.backup_state(str(self.tmp.path / "none"))["error"])
         self.assertIsNone(dh.backup_state(None))
 
-    def test_not_listed_hints(self):
-        listed = self.db()
-        (self.dir / "empty.db").write_bytes(b"")
-        (self.dir / "app-copy.sqlite").write_bytes(b"x" * 10)
-        old = self.dir / "archive.sqlite3"
-        old.write_bytes(b"x" * 10)
-        t = (NOW - timedelta(days=200)).timestamp()
-        os.utime(old, (t, t))
-        (self.dir / "fresh.db").write_bytes(b"x" * 10)
-        os.utime(self.dir / "fresh.db", (NOW.timestamp(), NOW.timestamp()))
-        (self.dir / "hidden.db").write_bytes(b"x")
-        (self.dir / "notes.txt").write_text("x")
-        dbs = [self.entry(listed)]
-        out = {Path(r["path"]).name: r["hint"] for r in dh.not_listed(dbs, {os.path.normpath(str(self.dir / "hidden.db"))}, NOW)}
-        self.assertEqual(out, {"empty.db": "empty file", "app-copy.sqlite": "looks like a copy",
-                               "archive.sqlite3": "not changed for 200 days", "fresh.db": ""})
-
     def test_collect_masks_and_main_writes_file(self):
         path = self.db()
         conf = self.tmp.path / "databases.conf"
         conf.write_text("app app-one %s -\nbad line\n" % path.as_posix(), encoding="utf-8")
         out_dir = self.tmp.path / "out"
-        env = {"SDO_DBS_DIR": str(out_dir), "SDO_DBS_CONF": str(conf)}
+        env = {"SDO_DBS_DIR": str(out_dir), "SDO_DBS_CONF": str(conf), "SDO_DBS_ROOTS": str(self.tmp.path / "nothing"),
+               "SDO_DBS_PROC": str(self.tmp.path / "noproc"), "SDO_DBS_BACKUP_ROOT": ""}
         old = {k: os.environ.get(k) for k in env}
         os.environ.update(env)
         try:
@@ -245,14 +231,14 @@ class HelperTests(unittest.TestCase):
         c.execute("CREATE TABLE t (a TEXT DEFAULT 'API_TOKEN=abcdef123456')")
         c.commit()
         c.close()
-        raw = json.dumps(dh.collect("s app %s -\n" % path.as_posix(), now=NOW))
+        raw = json.dumps(dh.collect("s app %s -\n" % path.as_posix(), now=NOW, **ISOLATED))
         self.assertNotIn("abcdef123456", raw)
         self.assertEqual(mask.find_unmasked(raw), [])
 
 
-def helper_file(path: Path, databases, written=NOW, not_listed=()):
+def helper_file(path: Path, databases, written=NOW, copies=()):
     path.write_text(json.dumps({"written_at": iso(written), "databases": databases,
-                                "not_listed": list(not_listed), "errors": []}), encoding="utf-8")
+                                "copies": list(copies), "errors": []}), encoding="utf-8")
 
 
 def db_entry(name="app", tables=None, size=1000, backup=None, **kw):
@@ -331,7 +317,7 @@ class CollectorTests(unittest.TestCase):
         self.clock[0] = NOW - timedelta(days=2)
         self.col.run_once()
         helper_file(self.file, [db_entry(size=5000, backup=old_backup), db_entry("gone", exists=False, error="missing"),
-                                db_entry("broken", integrity="*** in database main ***")], not_listed=[{"path": "/srv/x.db", "size": 1, "mtime": iso(NOW), "hint": ""}])
+                                db_entry("broken", integrity="*** in database main ***")], copies=[{"path": "/srv/x.db", "size": 1, "mtime": iso(NOW), "kind": "old copy", "belongs_to": None}])
         self.clock[0] = NOW
         self.col.run_once()
         v = cd.databases_view(self.store, NOW)
@@ -341,7 +327,7 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(d["gone"]["problems"], ["file missing"])
         self.assertTrue(d["broken"]["problems"][0].startswith("integrity"))
         c = v["counts"]
-        self.assertEqual((c["databases"], c["problems"], c["with_backup"], c["backup_old"], c["not_listed"], c["integrity_ok"]),
+        self.assertEqual((c["databases"], c["problems"], c["with_backup"], c["backup_old"], c["copies"], c["integrity_ok"]),
                          (3, 3, 1, 1, 1, 2))
         items = cd.attention(v)
         self.assertEqual({i["level"] for i in items if i["title"].startswith("app:")}, {"warn"})
@@ -389,6 +375,178 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(cd.attention({"snapshot": None}), [])
 
 
+class DiscoveryTests(unittest.TestCase):
+    """S3b (D36): a synthetic tree stands in for /var/lib, /srv, /opt and /home; a fake /proc for open files."""
+
+    def setUp(self):
+        self.tmp = support.TempDir()
+        t = self.tmp.path
+        self.lib, self.srv, self.home = t / "var" / "lib", t / "srv", t / "home"
+        self.units, self.proc, self.backup = t / "units", t / "proc", t / "backup"
+        for d in (self.lib, self.srv, self.home, self.units, self.proc, self.backup):
+            d.mkdir(parents=True)
+        self.writers = []
+
+        def db(path, wal=False, keep=False):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            c = make_app_db(path, wal)
+            self.writers.append(c) if keep else c.close()
+            return path
+
+        self.app_one = db(self.lib / "app-one" / "app-one.sqlite3", wal=True, keep=True)
+        self.app_two = db(self.srv / "app-two" / "data" / "app-two.db")
+        self.pre = db(self.lib / "app-one" / "pre-update-20261201T062942Z.sqlite3")
+        self.copy = db(self.home / "user-a" / "app-two.backup.db")
+        self.home_db = db(self.home / "user-a" / "tool" / "tool.db")
+        self.staging = db(self.home / "user-a" / "staging" / "app-two.db")
+        self.gone = db(self.lib / "app-gone" / "app-gone.db")
+        (self.lib / "app-one" / "empty.db").write_bytes(b"")
+        (self.srv / "app-two" / "notes.db").write_bytes(b"not a database at all" * 100)
+        db(self.home / "user-a" / ".config" / "browser" / "history.db")
+        db(self.srv / "app-two" / "cache" / "cache.db")
+        db(self.lib / "dpkg" / "status.db")
+        db(self.srv / "a" / "b" / "c" / "d" / "e" / "deep.db")
+        (self.units / "app-one.service").write_text("[Unit]")
+        (self.units / "app-two.service").write_text("[Unit]")
+        # app-one.service holds its database open (pid 101); pid 102 has a socket only
+        self.links = {}
+        for pid, unit, targets in ((101, "app-one.service", [self.app_one]), (102, "sys-daemon.service", [])):
+            (self.proc / str(pid) / "fd").mkdir(parents=True)
+            (self.proc / str(pid) / "cgroup").write_text("0::/system.slice/%s\n" % unit)
+            for n, target in enumerate(targets + ["socket:[123]"]):
+                fd = self.proc / str(pid) / "fd" / str(n)
+                fd.write_text("")
+                self.links[str(fd)] = str(target)
+        for i, name in enumerate(["app-one-20261201.sqlite3", "app-one-20261202.sqlite3"]):
+            p = self.backup / "app-one" / name
+            p.parent.mkdir(exist_ok=True)
+            p.write_bytes(b"x" * 100)
+            ts = (NOW - timedelta(hours=30 - 24 * i)).timestamp()
+            os.utime(p, (ts, ts))
+
+    def tearDown(self):
+        for c in self.writers:
+            c.close()
+        self.tmp.cleanup()
+
+    def collect(self, conf="", **kw):
+        args = dict(now=NOW, roots=(str(self.lib), str(self.srv), str(self.home)), proc=self.proc,
+                    unit_dirs=(str(self.units),), backup_root=str(self.backup), skip_paths=(str(self.lib / "dpkg"),),
+                    readlink=lambda p: self.links[str(p)])
+        args.update(kw)
+        return dh.collect(conf, **args)
+
+    def test_finds_databases_by_itself(self):
+        data = self.collect()
+        dbs = {d["name"]: d for d in data["databases"]}
+        self.assertEqual(set(dbs), {"app-one.sqlite3", "data/app-two.db", "staging/app-two.db", "tool.db"})
+        one = dbs["app-one.sqlite3"]
+        self.assertEqual((one["in_use_by"], one["app"], one["found"]), ("app-one.service", "app-one", "auto"))
+        self.assertEqual(one["integrity"], "ok")
+        self.assertIsNone(dbs["tool.db"]["in_use_by"])
+        self.assertEqual(dbs["tool.db"]["app"], "tool")
+        self.assertEqual(dbs["data/app-two.db"]["app"], "app-two")
+
+    def test_copies_leftovers_and_skipped(self):
+        data = self.collect()
+        rest = {Path(r["path"]).name: (r["kind"], r["belongs_to"]) for r in data["copies"]}
+        self.assertEqual(rest, {
+            "pre-update-20261201T062942Z.sqlite3": ("copy before an update", "app-one.sqlite3"),
+            "empty.db": ("empty file", None),
+            "app-two.backup.db": ("old copy", None),
+            "app-gone.db": ("leftover of a removed app", None),
+        })
+        out = json.dumps(data)
+        for skipped in ("history.db", "cache.db", "status.db", "deep.db", "notes.db"):
+            self.assertNotIn(skipped, out)
+
+    def test_nothing_changes_and_no_rows_leave(self):
+        before = {p: digest(p) for p in (self.app_two, self.pre, self.copy, self.gone)}
+        listing = sorted(os.listdir(self.lib / "app-one"))
+        out = json.dumps(self.collect())
+        self.assertEqual({p: digest(p) for p in before}, before)
+        self.assertEqual(sorted(os.listdir(self.lib / "app-one")), listing)
+        self.assertNotIn(SECRET_ROW, out)
+
+    def test_backups_found_by_name(self):
+        dbs = {d["name"]: d for d in self.collect()["databases"]}
+        b = dbs["app-one.sqlite3"]["backup"]
+        self.assertTrue(b["by_name"])
+        self.assertEqual((b["count"], b["latest"]["name"]), (2, "app-one-20261202.sqlite3"))
+        self.assertEqual(dbs["tool.db"]["backup"]["count"], 0)
+        self.assertEqual(cd.problems(dbs["tool.db"], NOW), [])          # no copy found by name: no alarm
+
+    def test_overrides_and_ignore(self):
+        conf = "main app-two-api %s %s\nignore %s\n" % (self.app_two.as_posix(), (self.backup / "app-one").as_posix(),
+                                                          self.home_db.as_posix())
+        dbs = {d["name"]: d for d in self.collect(conf)["databases"]}
+        self.assertIn("main", dbs)
+        self.assertEqual((dbs["main"]["app"], dbs["main"]["found"]), ("app-two-api", "listed"))
+        self.assertFalse(dbs["main"]["backup"].get("by_name"))
+        self.assertNotIn("tool.db", dbs)
+
+    def test_limits(self):
+        data = self.collect(max_depth=1)
+        self.assertEqual(data["databases"], [])
+        data = self.collect(max_files=2)
+        self.assertEqual(data["search"]["stopped"], "file limit")
+        self.assertLessEqual(len(data["databases"]) + len(data["copies"]), 2)
+        clock = iter(range(0, 1000, 100))
+        found, info = dh.walk((str(self.lib),), clock=lambda: next(clock), seconds=150)
+        self.assertEqual(info["stopped"], "time limit")
+
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt", "symlinks")
+    def test_symlink_loop_is_not_followed(self):
+        os.symlink(self.srv, self.srv / "app-two" / "loop")
+        found, info = dh.walk((str(self.srv),))
+        self.assertIsNone(info["stopped"])
+        self.assertEqual(len([f for f in found if f["path"].endswith("app-two.db")]), 1)
+
+    def test_new_and_gone(self):
+        store = Store(self.tmp.path / "s.sqlite3")
+        store.setup()
+        f = self.tmp.path / "dbs.json"
+        clock = [NOW]
+        col = cd.DatabasesCollector(store, dbs_file=f, now=lambda: clock[0], monotonic=lambda: 1.0)
+        helper_file(f, [db_entry("a")])
+        col.run_once()                                   # first run: nothing is "new"
+        self.assertEqual(cd.databases_view(store, NOW)["counts"]["new"], 0)
+        clock[0] = NOW + timedelta(hours=1)
+        helper_file(f, [db_entry("a"), db_entry("b")])
+        col.run_once()
+        v = cd.databases_view(store, clock[0])
+        self.assertEqual(v["counts"]["new"], 1)
+        self.assertEqual([i["level"] for i in cd.attention(v) if "New database" in i["title"]], ["info"])
+        clock[0] = NOW + timedelta(days=2)
+        helper_file(f, [db_entry("b")])                  # a is gone
+        col.run_once()
+        v = cd.databases_view(store, clock[0])
+        d = {x["name"]: x for x in v["snapshot"]["databases"]}
+        self.assertTrue(d["a"]["gone"])
+        self.assertEqual(d["a"]["problems"], [])
+        self.assertEqual((v["counts"]["databases"], v["counts"]["gone"]), (1, 1))
+        clock[0] = NOW + timedelta(days=10)
+        col.run_once()
+        v = cd.databases_view(store, clock[0])
+        self.assertEqual([x["name"] for x in v["snapshot"]["databases"]], ["b"])
+        self.assertFalse(v["snapshot"]["databases"][0]["new"])
+
+    def test_main_reads_the_environment(self):
+        out_dir = self.tmp.path / "out"
+        env = {"SDO_DBS_DIR": str(out_dir), "SDO_DBS_CONF": str(self.tmp.path / "none.conf"),
+               "SDO_DBS_ROOTS": str(self.srv), "SDO_DBS_PROC": str(self.tmp.path / "noproc"), "SDO_DBS_BACKUP_ROOT": ""}
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        try:
+            self.assertEqual(dh.main(), 0)
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        data = json.loads((out_dir / "dbs.json").read_text(encoding="utf-8"))
+        self.assertEqual([d["name"] for d in data["databases"]], ["app-two.db"])
+        self.assertEqual(data["errors"], [])
+
+
 class ConfigTests(unittest.TestCase):
     def test_dbs_file(self):
         self.assertEqual(config.load({}).dbs_file, Path("/var/lib/smartdevops-dbs/dbs.json"))
@@ -404,7 +562,7 @@ class DatabasesApiTests(unittest.TestCase):
         c = make_app_db(srv / "app.db", wal=False)
         c.close()
         dbs_file = self.tmp.path / "dbs.json"
-        data = dh.collect("app app-one %s -\n" % (srv / "app.db").as_posix(), now=NOW)
+        data = dh.collect("", now=NOW, roots=(str(srv),), proc=Path("/nonexistent-proc"), backup_root=None, unit_dirs=())
         dbs_file.write_text(json.dumps(data), encoding="utf-8")
         cfg = config.load({"SDO_DATA_DIR": str(self.tmp.path), "SDO_WEB_DIR": str(support.ROOT / "web"),
                            "SDO_DBS_FILE": str(dbs_file), "SDO_PORTS_FILE": str(self.tmp.path / "none.json")})
@@ -429,14 +587,15 @@ class DatabasesApiTests(unittest.TestCase):
         r, raw = self.live.request("GET", "/api/databases", cookie=cookie)
         self.assertEqual(r.status, 200)
         d = json.loads(raw)
-        self.assertEqual(d["snapshot"]["databases"][0]["name"], "app")
+        self.assertEqual(d["snapshot"]["databases"][0]["name"], "app.db")
+        self.assertEqual(d["snapshot"]["databases"][0]["found"], "auto")
         self.assertEqual(d["snapshot"]["databases"][0]["integrity"], "ok")
         self.assertEqual(mask.find_unmasked(raw.decode()), [])
         self.assertNotIn(SECRET_ROW, raw.decode())
         r, raw = self.live.request("GET", "/api/overview", cookie=cookie)
         o = json.loads(raw)
         self.assertEqual(o["databases"]["counts"]["databases"], 1)
-        self.assertEqual(o["databases"]["top"][0]["name"], "app")
+        self.assertEqual(o["databases"]["top"][0]["name"], "app.db")
 
 
 if __name__ == "__main__":

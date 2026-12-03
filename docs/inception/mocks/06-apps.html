@@ -186,25 +186,25 @@ table.mini td.num{text-align:right}
     <a href="#"><span>⛁</span>Databases</a>
     <a href="#" class="on"><span>▣</span>Apps</a>
     <a href="#"><span>⇄</span>Network</a>
+    <a href="#"><span>⌂</span>Host</a>
     <a href="#"><span>≣</span>Logs</a>
   </nav>
   <main>
     <div class="crumb">pi-demo · Apps</div>
-    <div class="head"><h1>Apps</h1><span class="sub hide-p">your apps and the host services they rely on: version, deploys, where they are reached, health</span></div>
+    <div class="head"><h1>Apps</h1><span class="sub hide-p">your apps: version, deploys, where they are reached, health</span></div>
     <section class="kpis">
-      <div class="kpi"><div class="k">Apps</div><div class="v">6</div><div class="s">yours · plus 5 host services</div></div>
+      <div class="kpi"><div class="k">Apps</div><div class="v">6</div><div class="s">yours · host services are on Host</div></div>
       <div class="kpi"><div class="k">Running</div><div class="v">5</div><div class="s">app-five stopped since 1 Dec</div></div>
       <div class="kpi"><div class="k">Health</div><div class="v warn">1 slow</div><div class="s">app-three: 2.4 s</div></div>
       <div class="kpi"><div class="k">Deploys 7 d</div><div class="v">4</div><div class="s">last: app-one today 06:29</div></div>
       <div class="kpi"><div class="k">Public</div><div class="v">2</div><div class="s">app-one (funnel), app-two (tunnel)</div></div>
     </section>
     <div class="views">
-      <button class="vbtn on">Yours<b>6</b></button><button class="vbtn">Problems<b>2</b></button><button class="vbtn">Public<b>2</b></button><button class="vbtn">Host services<b>5</b></button>
+      <button class="vbtn on">Yours<b>6</b></button><button class="vbtn">Problems<b>2</b></button><button class="vbtn">Public<b>2</b></button>
     </div>
     <div class="tabs">
       <a data-tab="ap" class="on"><span class="ex">!</span>Apps<em class="w">2</em></a>
       <a data-tab="dp">Deploys<em>4 in 7 d</em></a>
-      <a data-tab="hs">Host services<em>5</em></a>
     </div>
     <div class="tabbody">
     <div class="view on" id="v-ap">
@@ -263,19 +263,6 @@ table.mini td.num{text-align:right}
         <div><span class="mono">1 Dec 21:14</span><b>app-two</b><span>7e2c1aa → <span class="mono">a03f511</span> · restarted 21:15</span></div>
         <div><span class="mono">30 Nov 18:02</span><b>app-three</b><span>pulled <span class="mono">4c1e9a2</span> · <span class="badge b-warn">not restarted since</span></span></div>
       </div>
-    </div>
-    <div class="view" id="v-hs">
-      <div class="tbar"><span>Services the apps rely on (D15). Shown only when installed.</span><span class="sp"></span><button class="btn">Columns ▾</button></div>
-      <div class="tablebox" style="margin:0 12px 12px"><table>
-        <colgroup><col style="width:22%"><col style="width:18%"><col style="width:16%"><col style="width:44%"></colgroup>
-        <thead><tr><th>Host service</th><th>State</th><th>Version</th><th>Note</th></tr></thead>
-        <tbody>
-          <tr><td><b>Tailscale</b> <span class="dim mono">tailscaled</span></td><td><span class="st"><i></i>running 12 d</span></td><td class="mono">1.90.4</td><td>4 serve entries · 1 on funnel</td></tr>
-          <tr><td><b>Cloudflare Tunnel</b> <span class="dim mono">cloudflared</span></td><td><span class="st"><i></i>running 12 d</span></td><td class="mono">2026.11.0</td><td>1 tunnel · details on Network (S5)</td></tr>
-          <tr><td><b>SSH</b> <span class="dim mono">ssh</span></td><td><span class="st"><i></i>running 12 d</span></td><td class="mono">10.0p1</td><td><span class="tag t-lan">*:22</span></td></tr>
-          <tr><td><b>Samba</b> <span class="dim mono">smbd</span></td><td><span class="st"><i></i>running 12 d</span></td><td class="mono">4.22</td><td><span class="tag t-lan">*:445</span></td></tr>
-          <tr><td><b>Remote desktop</b> <span class="dim mono">xrdp</span></td><td><span class="st mute"><i></i>inactive</span></td><td class="mono">0.10</td><td class="dim">installed, not running</td></tr>
-        </tbody></table></div>
     </div>
     </div>
   </main>

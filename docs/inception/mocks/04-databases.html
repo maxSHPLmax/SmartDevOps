@@ -138,6 +138,18 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mrow .l1 .r{margin-left:auto}
 .mrow .l2{color:var(--muted);font-size:12px;margin:2px 0 4px}
 .view{display:none}.view.on{display:block}
+.layout2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px;padding:0 12px 12px;align-items:start}
+.tablist{border:1px solid var(--line);border-radius:4px;padding:4px 0}
+.tl-h{padding:5px 10px;font-size:11.5px;color:var(--muted);font-weight:600}
+.tl{display:flex;justify-content:space-between;padding:4px 10px;font-family:var(--mono);font-size:12px;cursor:pointer;color:var(--ink)}
+.tl:hover{background:var(--soft)}.tl.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.ph2{padding:0 0 6px}
+details.sql{margin-top:10px;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+details.sql summary{cursor:pointer;color:var(--muted);font-size:12px}
+details.sql pre{font-family:var(--mono);font-size:12px;margin:8px 0 2px;white-space:pre-wrap}
+.phone .layout2{grid-template-columns:1fr;padding:0 0 8px}
+.phone .layout2 table{display:table}
+
 table.mini td{border-bottom:1px solid var(--line);padding:3px 0}
 table.mini td.num{text-align:right}
 </style>
@@ -183,6 +195,7 @@ table.mini td.num{text-align:right}
     </div>
     <div class="tabs">
       <a data-tab="db" class="on"><span class="ex">!</span>Databases<em class="w">1</em></a>
+      <a data-tab="st">Structure<em>14 tables</em></a>
       <a data-tab="bk">Backups<em>5</em></a>
       <a data-tab="nl">Not listed<em>3</em></a>
     </div>
@@ -237,6 +250,56 @@ table.mini td.num{text-align:right}
           </div>
           <div class="note">Opened read-only; only names, counts and settings are read, never rows.</div>
         </aside>
+      </div>
+    </div>
+    <div class="view" id="v-st">
+      <div class="tbar"><span>Database</span>
+        <select class="search" style="width:220px;margin-left:0"><option>app-four.sqlite</option><option>app-five.db</option><option>app-one.sqlite3</option></select>
+        <span>· from the schema only (table and column definitions), never rows</span><span class="sp"></span><button class="btn">Columns ▾</button></div>
+      <div class="layout2">
+        <div class="tablist">
+          <div class="tl-h">Tables <span class="dim">14</span></div>
+          <a class="tl on">readings<span class="dim">4.8 M</span></a>
+          <a class="tl">readings_hourly<span class="dim">96 k</span></a>
+          <a class="tl">devices<span class="dim">12</span></a>
+          <a class="tl">settings<span class="dim">31</span></a>
+          <a class="tl">alarms<span class="dim">418</span></a>
+          <a class="tl">schema_version<span class="dim">12</span></a>
+          <div class="tl-h">Views <span class="dim">2</span></div>
+          <a class="tl">v_last_reading</a>
+          <a class="tl">v_daily</a>
+        </div>
+        <div>
+          <div class="ph2"><b>readings</b><span class="dim"> · 4 812 233 rows · 6 columns · 2 indexes · 1 foreign key</span></div>
+          <div class="tablebox"><table>
+            <colgroup><col style="width:22%"><col style="width:14%"><col style="width:8%"><col style="width:10%"><col style="width:18%"><col style="width:28%"></colgroup>
+            <thead><tr><th>Column</th><th>Type</th><th>Key</th><th>Not null</th><th>Default</th><th>References</th></tr></thead>
+            <tbody>
+              <tr><td class="mono"><b>id</b></td><td class="mono">INTEGER</td><td><span class="badge b-own">PK</span></td><td>yes</td><td class="dim">—</td><td class="dim">—</td></tr>
+              <tr><td class="mono"><b>device_id</b></td><td class="mono">INTEGER</td><td><span class="badge b-sys">FK</span></td><td>yes</td><td class="dim">—</td><td class="mono">devices.id</td></tr>
+              <tr><td class="mono"><b>taken_at</b></td><td class="mono">TEXT</td><td></td><td>yes</td><td class="dim">—</td><td class="dim">—</td></tr>
+              <tr><td class="mono"><b>metric</b></td><td class="mono">TEXT</td><td></td><td>yes</td><td class="dim">—</td><td class="dim">—</td></tr>
+              <tr><td class="mono"><b>value</b></td><td class="mono">REAL</td><td></td><td>no</td><td class="dim">—</td><td class="dim">—</td></tr>
+              <tr><td class="mono"><b>source</b></td><td class="mono">TEXT</td><td></td><td>yes</td><td class="mono">'ebus'</td><td class="dim">—</td></tr>
+            </tbody></table></div>
+          <div class="ph2" style="margin-top:10px"><b>Indexes</b></div>
+          <div class="tablebox"><table>
+            <colgroup><col style="width:34%"><col style="width:12%"><col style="width:54%"></colgroup>
+            <thead><tr><th>Index</th><th>Unique</th><th>Columns</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">idx_readings_time</td><td>no</td><td class="mono">taken_at</td></tr>
+              <tr><td class="mono">idx_readings_device_metric</td><td>yes</td><td class="mono">device_id, metric, taken_at</td></tr>
+            </tbody></table></div>
+          <details class="sql"><summary>CREATE statement</summary><pre>CREATE TABLE readings (
+  id INTEGER PRIMARY KEY,
+  device_id INTEGER NOT NULL REFERENCES devices(id),
+  taken_at TEXT NOT NULL,
+  metric TEXT NOT NULL,
+  value REAL,
+  source TEXT NOT NULL DEFAULT 'ebus'
+)</pre></details>
+          <div class="foot"><span>Schema text is masked like everything else. A table or column that changed since the previous read is marked.</span></div>
+        </div>
       </div>
     </div>
     <div class="view" id="v-bk">

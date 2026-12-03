@@ -16,6 +16,7 @@ from __future__ import annotations
 import http.client
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -92,9 +93,10 @@ def parse_conf(text: str) -> tuple[dict, list[str]]:
         app <name> = <unit> [<unit> ...]    these units form app <name> (rename, join or split)
         health <app> <path>                 health check path, starting with /
         health <app> off                    no health check for this app
+        folder <app> <path>                 read version and deploys from this folder (D45)
 
-    Returns ({"apps": {name: [units]}, "health": {app: path or None}}, errors)."""
-    conf = {"apps": {}, "health": {}}
+    Returns ({"apps": {name: [units]}, "health": {app: path or None}, "folder": {app: path}}, errors)."""
+    conf = {"apps": {}, "health": {}, "folder": {}}
     errors = []
     for n, raw in enumerate((text or "").splitlines(), 1):
         line = raw.split("#", 1)[0].strip()
@@ -109,6 +111,10 @@ def parse_conf(text: str) -> tuple[dict, list[str]]:
         m = re.fullmatch(r"health\s+([A-Za-z0-9][A-Za-z0-9._-]{0,63})\s+(off|/[A-Za-z0-9._~/?=&%-]{0,200})", line)
         if m:
             conf["health"][m.group(1)] = None if m.group(2) == "off" else m.group(2)
+            continue
+        m = re.fullmatch(r"folder\s+([A-Za-z0-9][A-Za-z0-9._-]{0,63})\s+(/[^\s]{0,399}|[A-Za-z]:[\\/][^\s]{0,397})", line)
+        if m:
+            conf["folder"][m.group(1)] = m.group(2)
             continue
         errors.append("apps.conf line %d not understood" % n)
     return conf, errors
@@ -221,6 +227,32 @@ def version_of(info: dict | None) -> dict:
     return {"text": None, "source": None, "error": info.get("error") or (g.get("error") if g else None)}
 
 
+def has_version(info: dict | None) -> bool:
+    return bool(info) and bool((info.get("git") or {}).get("commit") or (info.get("version_file") or {}).get("text"))
+
+
+def pick_folder(name: str, services: list[dict], units: dict, extra: dict, conf: dict, db_paths: list[str]):
+    """Where an app's version comes from (D45), in this order: a `folder` line in apps.conf (the repo may be
+    elsewhere than the running copy), a service's start folder (or a folder up to two levels above it), the
+    folder of the app's database (services without a start folder). Returns (helper data, how it was found)."""
+    path = conf.get("folder", {}).get(name)
+    if path:
+        info = extra.get(path) or extra.get(os.path.normpath(path))
+        return ({**info, "folder": path} if info else {"folder": path, "error": "not read yet"}), "apps.conf"
+    first = None
+    for s in services:
+        info = units.get(s["unit"])
+        if info and first is None:
+            first = info
+        if has_version(info):
+            return info, "start folder"
+    for p in db_paths:
+        info = extra.get(os.path.dirname(os.path.normpath(p)))
+        if has_version(info):
+            return {**info, "folder": os.path.dirname(os.path.normpath(p))}, "database folder"
+    return first, None
+
+
 def track_deploys(apps: list[dict], old: dict | None, taken: str, now: datetime) -> list[dict]:
     """Deploys of the last DEPLOY_DAYS: carried from the previous snapshot, plus a new one for each app whose
     commit or VERSION changed (or that shows a reflog entry newer than the last one known)."""
@@ -327,9 +359,9 @@ class AppsCollector:
         try:
             text = self.conf_file.read_text(encoding="utf-8")
         except FileNotFoundError:
-            return {"apps": {}, "health": {}}, []
+            return {"apps": {}, "health": {}, "folder": {}}, []
         except OSError as exc:
-            return {"apps": {}, "health": {}}, ["apps.conf not readable: %s" % (exc.strerror or exc)]
+            return {"apps": {}, "health": {}, "folder": {}}, ["apps.conf not readable: %s" % (exc.strerror or exc)]
         return parse_conf(text)
 
     def read_serve(self) -> list[dict]:
@@ -403,7 +435,9 @@ class AppsCollector:
                                  "listens": u.get("listens") or []})
             if not services and not g["timers"]:
                 continue
-            info = next((folders[s["unit"]] for s in services if s["unit"] in folders), None)
+            db_paths = [d["path"] for d in dbs if not d.get("gone") and d.get("path")
+                        and (d.get("app") == name or d.get("in_use_by") in g["services"])]
+            info, found_by = pick_folder(name, services, folders, helper.get("folders") or {}, conf, db_paths)
             reached = []
             for s in services:
                 for p in s["listens"]:
@@ -418,7 +452,8 @@ class AppsCollector:
                 "timers": [{"timer": t, "next_at": (timers.get(t) or {}).get("next_at"), "last_at": (timers.get(t) or {}).get("last_at"),
                             "ok": (timers.get(t) or {}).get("ok", True)} for t in g["timers"]],
                 "workdir": info.get("workdir") if info else next((s["workdir"] for s in services if s["workdir"]), None),
-                "version": version_of(info),
+                "version": {**version_of(info), "found_by": found_by,
+                            "repo": (info or {}).get("repo") or (info or {}).get("folder")},
                 "reached": reached,
                 "databases": app_dbs,
                 "health_path": hp if hp else None,

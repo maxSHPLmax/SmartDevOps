@@ -225,7 +225,48 @@ def version_file(folder: Path) -> dict | None:
     return {"text": first if VERSION_TEXT.fullmatch(first) else None, "mtime": mtime(p)}
 
 
-def folder_info(workdir: str) -> dict:
+# How far up the helper looks for `.git` (D45): at most UP_LEVELS folders above the start folder, and never
+# above an app folder under these roots (/home/<user>/<app>, /srv/<app>, /opt/<app>, /var/lib/<app>).
+UP_LEVELS = 2
+ROOTS = (("/home", 2), ("/srv", 1), ("/opt", 1), ("/var/lib", 1))
+EXCLUDED = ("/root",)
+
+
+def _under(path: str, root: str) -> int | None:
+    """Number of folder levels of `path` below `root`, or None when it is not below it."""
+    try:
+        rel = os.path.relpath(path, root)
+    except ValueError:            # another drive (Windows)
+        return None
+    if rel == os.curdir or rel.startswith(os.pardir):
+        return None
+    return len(Path(rel).parts)
+
+
+def candidates(start: str, roots=ROOTS) -> list[str]:
+    """The start folder, then up to UP_LEVELS parents that are still an app folder or inside one."""
+    out = [start]
+    for root, depth in roots:
+        if _under(start, root) is None:
+            continue
+        cur = start
+        for _ in range(UP_LEVELS):
+            parent = os.path.dirname(cur)
+            levels = _under(parent, root)
+            if parent == cur or levels is None or levels < depth:
+                break
+            out.append(parent)
+            cur = parent
+        break
+    return out
+
+
+def excluded(path: str, excluded_roots=EXCLUDED) -> bool:
+    path = os.path.normpath(path)
+    return any(path == os.path.normpath(r) or _under(path, os.path.normpath(r)) is not None for r in excluded_roots)
+
+
+def folder_info(workdir: str, roots=ROOTS) -> dict:
     folder = Path(workdir)
     try:
         st = os.lstat(folder)
@@ -233,7 +274,12 @@ def folder_info(workdir: str) -> dict:
         return {"error": "folder missing"}
     if not stat.S_ISDIR(st.st_mode):
         return {"error": "not a folder"}
-    out = {"git": git_info(folder), "version_file": version_file(folder)}
+    out = {"git": None, "repo": None, "version_file": version_file(folder)}
+    for c in candidates(os.path.normpath(workdir), roots):
+        g = git_info(Path(c))
+        if g is not None:
+            out["git"], out["repo"] = g, c
+            break
     return out
 
 
@@ -273,8 +319,30 @@ def workdirs(runner: Runner, units: list[str]) -> dict[str, str]:
     return out
 
 
-def collect(runner: Runner, folder_fn=folder_info) -> dict:
-    result = {"written_at": iso(utcnow()), "units": None, "errors": []}
+def extra_folders(conf_text: str, dbs_text: str) -> list[str]:
+    """Folders to read besides the start folders (D45): `folder` lines of apps.conf, and the folder of each
+    database found by the databases helper (for services without a start folder)."""
+    from .collect_apps import parse_conf
+    conf, _ = parse_conf(conf_text or "")
+    found = set(conf.get("folder", {}).values())
+    try:
+        dbs = (__import__("json").loads(dbs_text or "{}") or {}).get("databases") or []
+    except ValueError:
+        dbs = []
+    for d in dbs:
+        p = d.get("path") if isinstance(d, dict) else None
+        if isinstance(p, str) and os.path.isabs(p) and not d.get("gone"):
+            found.add(os.path.dirname(os.path.normpath(p)))
+    return sorted(f for f in found if os.path.isabs(f) and len(f) <= 400 and "\n" not in f)
+
+
+def read_text(path: Path, limit: int = 1024 * 1024) -> str:
+    raw = read_limited(path, limit)
+    return raw.decode("utf-8", "replace") if raw else ""
+
+
+def collect(runner: Runner, folder_fn=folder_info, extra: list[str] = ()) -> dict:
+    result = {"written_at": iso(utcnow()), "units": None, "folders": {}, "errors": []}
     try:
         wd = workdirs(runner, list_services(runner))
     except (CommandFailed, CommandNotAllowed) as exc:
@@ -283,20 +351,31 @@ def collect(runner: Runner, folder_fn=folder_info) -> dict:
     cache: dict[str, dict] = {}
     units = []
     for unit, folder in sorted(wd.items()):
+        if excluded(folder):
+            continue
         if folder not in cache:
             cache[folder] = folder_fn(folder)
         units.append({"unit": unit, "workdir": folder, **cache[folder]})
+    for folder in extra:
+        if excluded(folder):
+            continue
+        if folder not in cache:
+            cache[folder] = folder_fn(folder)
+        result["folders"][folder] = cache[folder]
     result["units"] = units
     return mask_obj(result)
 
 
 def main() -> int:
     out_dir = Path(os.environ.get("SDO_APPS_DIR", "/var/lib/smartdevops-apps"))
-    data = collect(Runner(HELPER_ALLOWED))
+    extra = extra_folders(read_text(Path(os.environ.get("SDO_APPS_CONF", "/etc/smartdevops/apps.conf"))),
+                          read_text(Path(os.environ.get("SDO_DBS_FILE", "/var/lib/smartdevops-dbs/dbs.json")), 16 * 1024 * 1024))
+    data = collect(Runner(HELPER_ALLOWED), extra=extra)
     write_atomic(out_dir / "apps.json", data)
     units = data["units"] or []
-    print("apps.json: %d services with a working folder, %d with git%s" % (
-        len(units), sum(1 for u in units if u.get("git")),
+    folders = data["folders"].values()
+    print("apps.json: %d services with a working folder, %d with git; %d other folders, %d with git%s" % (
+        len(units), sum(1 for u in units if u.get("git")), len(data["folders"]), sum(1 for f in folders if f.get("git")),
         (", errors: " + "; ".join(data["errors"])) if data["errors"] else ""))
     return 0 if data["units"] is not None else 1
 

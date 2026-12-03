@@ -153,6 +153,65 @@ class HelperFolderTests(unittest.TestCase):
         self.assertEqual(ah.clean_workdir("-" + str(self.root)), os.path.normpath(str(self.root)))
 
 
+class FolderSearchTests(unittest.TestCase):
+    """D45: .git up to two folders above the start folder, never above an app folder; extra folders."""
+
+    def setUp(self):
+        self.tmp = support.TempDir()
+        self.home = self.tmp.path / "home"
+        self.roots = ((str(self.home), 2),)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_repo_one_folder_up(self):
+        app = self.home / "max" / "app-six"
+        make_repo(app, sha("a"))
+        start = app / "pi-server"
+        start.mkdir()
+        info = ah.folder_info(str(start), roots=self.roots)
+        self.assertEqual(info["git"]["commit"], sha("a"))
+        self.assertEqual(info["repo"], str(app))
+
+    def test_never_above_the_app_folder(self):
+        make_repo(self.home / "max", sha("b"))              # a repo in the home folder itself is not an app's
+        start = self.home / "max" / "app-seven" / "src"
+        start.mkdir(parents=True)
+        self.assertEqual(ah.candidates(str(start), self.roots), [str(start), str(start.parent)])
+        self.assertIsNone(ah.folder_info(str(start), roots=self.roots)["git"])
+
+    def test_outside_the_roots_only_the_start_folder(self):
+        start = self.tmp.path / "elsewhere" / "x"
+        start.mkdir(parents=True)
+        self.assertEqual(ah.candidates(str(start), self.roots), [str(start)])
+
+    def test_root_is_skipped(self):
+        self.assertTrue(ah.excluded("/root"))
+        self.assertTrue(ah.excluded("/root/x"))
+        self.assertFalse(ah.excluded("/rootless"))
+
+    def test_extra_folders_from_conf_and_databases(self):
+        conf = "folder app-two /srv/app-two-repo\nhealth x off\n"
+        dbs = json.dumps({"databases": [{"path": "/home/max/app-one/data/app-one.db"},
+                                        {"path": "/home/max/old/x.db", "gone": True}, {"path": "relative.db"}]})
+        self.assertEqual(ah.extra_folders(conf, dbs),
+                         sorted([os.path.normpath("/home/max/app-one/data"), "/srv/app-two-repo"]))
+        self.assertEqual(ah.extra_folders("", "not json"), [])
+
+    def test_collect_reads_extra_folders_and_skips_root(self):
+        def fake(argv, timeout):
+            if "list-units" in argv:
+                return 0, b"rescue.service loaded inactive dead x\napp-one.service loaded active running x\n", b""
+            return 0, b"Id=rescue.service\nWorkingDirectory=/root\n\nId=app-one.service\nWorkingDirectory=/srv/app-one\n\n", b""
+
+        read = []
+        data = ah.collect(run.Runner(run.HELPER_ALLOWED, fake), folder_fn=lambda f: read.append(f) or {"git": None},
+                          extra=["/srv/app-two-repo", "/root/secret"])
+        self.assertEqual([u["unit"] for u in data["units"]], ["app-one.service"])
+        self.assertEqual(list(data["folders"]), ["/srv/app-two-repo"])
+        self.assertNotIn("/root", " ".join(read))
+
+
 class HelperCommandTests(unittest.TestCase):
     def test_lists_services_then_asks_for_the_working_folder_only(self):
         calls = []
@@ -195,9 +254,10 @@ class HelperCommandTests(unittest.TestCase):
 class ConfAndGroupTests(unittest.TestCase):
     def test_conf_lines(self):
         conf, errors = ca.parse_conf("# comment\napp notes = notes-api notes-worker.service notes-sync.timer\n"
-                                     "health notes /status\nhealth app-two off\nwhat is this\nhealth x http://other/\n")
+                                     "health notes /status\nhealth app-two off\nwhat is this\nhealth x http://other/\nfolder notes /srv/notes-repo\n")
         self.assertEqual(conf["apps"], {"notes": ["notes-api", "notes-worker", "notes-sync"]})
         self.assertEqual(conf["health"], {"notes": "/status", "app-two": None})
+        self.assertEqual(conf["folder"], {"notes": "/srv/notes-repo"})
         self.assertEqual(errors, ["apps.conf line 5 not understood", "apps.conf line 6 not understood"])
 
     def test_app_key_strips_role_words(self):
@@ -449,6 +509,28 @@ class CollectorTests(unittest.TestCase):
         self.collector().run_once()
         d = [d for d in ca.apps_view(self.store, NOW)["snapshot"]["deploys"] if d["app"] == "app-five"]
         self.assertEqual((d[0]["from"], d[0]["to"], d[0]["at"]), ("v1.4.0", "v1.5.0", iso(NOW - timedelta(hours=1))))
+
+    def test_version_from_database_folder_and_conf_folder(self):
+        # app-one: no start folder data; its database's folder has git. app-three: a folder line in apps.conf.
+        self.helper["units"] = [u for u in self.helper["units"] if u["unit"] == "app-five.service"]
+        dbdir = os.path.normpath("/home/max/app-one")
+        self.helper["folders"] = {
+            dbdir: {"git": {"commit": sha("e"), "branch": "main", "tags": [], "last": None}, "repo": dbdir},
+            "/home/max/app-three-repo": {"git": {"commit": sha("f"), "branch": "main", "tags": ["v3"], "last": None},
+                                         "repo": "/home/max/app-three-repo"},
+        }
+        (self.tmp.path / "apps.json").write_text(json.dumps(self.helper))
+        conn = self.store.open()
+        dbs = {"databases": [{"name": "app-one.db", "app": "app-one", "path": "/home/max/app-one/app-one.db", "size": 1}]}
+        conn.execute("INSERT INTO snapshot (taken_at, kind, json) VALUES (?, 'databases', ?)", (iso(NOW), json.dumps(dbs)))
+        conn.commit()
+        conn.close()
+        self.collector(conf="folder app-three /home/max/app-three-repo\n").run_once()
+        apps = {a["name"]: a for a in ca.apps_view(self.store, NOW)["snapshot"]["apps"]}
+        self.assertEqual((apps["app-one"]["version"]["text"], apps["app-one"]["version"]["found_by"]), ("eeeeeee", "database folder"))
+        self.assertEqual((apps["app-three"]["version"]["text"], apps["app-three"]["version"]["found_by"]), ("v3 · fffffff", "apps.conf"))
+        self.assertEqual(apps["app-three"]["version"]["repo"], "/home/max/app-three-repo")
+        self.assertEqual(apps["app-five"]["version"]["found_by"], "start folder")
 
     def test_bad_health_and_conf(self):
         self.collector(conf="health app-three off\nnonsense here\n", answer=503).run_once()

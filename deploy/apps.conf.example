@@ -10,8 +10,11 @@
 #   set the health check path (one GET to 127.0.0.1 on the app's own port), or switch it off:
 #     health <app> /path
 #     health <app> off
+#   read version and deploys from another folder (an app that runs from a copy of its repo):
+#     folder <app> /path/to/repo
 #
 # Examples (synthetic, replace with your own):
 # app notes = notes-api notes-worker notes-sync.timer
 # health notes /status
 # health app-two off
+# folder app-three /srv/app-three-repo

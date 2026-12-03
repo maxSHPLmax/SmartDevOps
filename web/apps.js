@@ -21,6 +21,11 @@ const SCOPE = {
   all: { cls: 't-lan', label: (p) => `*:${p.port}${p.proto === 'udp' ? '/udp' : ''}` },
   lan: { cls: 't-lan', label: (p) => `${p.address}:${p.port}` },
 };
+const FOUND_BY = {
+  'apps.conf': 'folder line in apps.conf; the repo, not checked against the running copy',
+  'start folder': 'above the start folder',
+  'database folder': 'found by the folder of its database',
+};
 const RANK = { public: 0, tailnet: 1, all: 2, lan: 3, localhost: 4 };
 
 const level = (a) => (a.problems.some((p) => p.level === 'bad') ? 'bad' : a.problems.length ? 'warn' : a.state === 'running' ? 'ok' : 'mute');
@@ -84,7 +89,10 @@ const APP_COLUMNS = [
   { key: 'state', label: 'State', width: 130, cell: stateCell },
   { key: 'restarts', label: 'Restarts 24 h', width: 90, num: true,
     cell: (a) => { const n = a.services.reduce((s, x) => s + (x.restarts_24h || 0), 0); return n ? h('span', { class: 'pill p-warn', text: String(n) }) : '0'; } },
-  { key: 'version', label: 'Version', width: 150, cls: 'mono', cell: (a) => a.version.text },
+  { key: 'version', label: 'Version', width: 150, cls: 'mono',
+    cell: (a) => (a.version.text && a.version.found_by === 'apps.conf'
+      ? h('span', { title: 'from the repo folder set in apps.conf, not checked against the running copy' }, a.version.text, h('span', { class: 'dim', text: ' · repo' }))
+      : a.version.text) },
   { key: 'deploy', label: 'Last deploy', width: 130, cls: 'mono', cell: deployCell },
   { key: 'health', label: 'Health', width: 130, cell: healthCell },
   { key: 'reached', label: 'Reached at', width: 220, cell: (a) => portTags(a.reached) },
@@ -115,9 +123,11 @@ function detail(a) {
       kv('Version', v.text ? h('span', {}, v.tag ? h('span', { class: 'mono', text: v.tag }) : null, v.tag ? ' · ' : null,
         v.commit ? h('span', {}, 'commit ', h('span', { class: 'mono', text: v.commit.slice(0, 7) })) : h('span', { class: 'mono', text: v.text }),
         v.branch ? h('span', {}, ' on ', h('span', { class: 'mono', text: v.branch })) : null,
-        v.source === 'VERSION file' ? ' (VERSION file)' : null) : 'unknown: no git data or VERSION file in the folder'),
+        v.source === 'VERSION file' ? ' (VERSION file)' : null) : 'unknown: no git data found; a folder line in apps.conf can name the repo'),
       kv('Last deploy', d ? `${localTime(d.at, true)}${d.restarted === true ? `, service started ${localTime(d.restarted_at, true)}` : d.restarted === false ? ', service not restarted since' : ''}` : v.deployed_at ? localTime(v.deployed_at, true) : null),
       kv('Folder', a.workdir ? h('span', { class: 'mono wrap', text: a.workdir }) : null),
+      v.repo && v.repo !== a.workdir ? kv('Read from', h('span', {}, h('span', { class: 'mono wrap', text: v.repo }),
+        ` (${FOUND_BY[v.found_by] || 'git folder'})`)) : null,
       kv('Health', a.health_off ? 'off (apps.conf)' : hx && hx.level ? h('span', {},
         h('span', { class: 'st' }, h('span', { class: `s ${hx.level}` }), hx.status === null || hx.status === undefined ? 'no answer' : String(hx.status)),
         hx.ms !== null && hx.ms !== undefined ? ` in ${hx.ms} ms` : '', ' · ', h('span', { class: 'mono', text: `GET ${hx.path}` }), ` · ${localTime(hx.at)}`)

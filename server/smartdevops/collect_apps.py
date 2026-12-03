@@ -277,7 +277,7 @@ def short_version(v: str | None) -> str | None:
     if not v:
         return None
     v = v.split(":", 1)[-1]
-    return re.split(r"[-+~]", v, 1)[0] or v
+    return re.split(r"[-+~]", v, maxsplit=1)[0] or v
 
 
 # ---- collector ------------------------------------------------------------------------------

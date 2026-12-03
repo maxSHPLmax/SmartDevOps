@@ -139,7 +139,9 @@ fi
 
 say "systemd units and the set-password command"
 for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer \
-         smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path          smartdevops-dbs.service smartdevops-dbs.timer smartdevops-dbs.path \n         smartdevops-apps.service smartdevops-apps.timer smartdevops-apps.path; do
+         smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path \
+         smartdevops-dbs.service smartdevops-dbs.timer smartdevops-dbs.path \
+         smartdevops-apps.service smartdevops-apps.timer smartdevops-apps.path; do
   run install -m 0644 "$HERE/$f" "$UNITS/$f"
 done
 if [ "$DRY" = 1 ]; then

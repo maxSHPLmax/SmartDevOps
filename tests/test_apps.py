@@ -509,6 +509,18 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(ca.short_version(None))
 
 
+class InstallScriptTests(unittest.TestCase):
+    def test_every_unit_file_in_the_install_loop_exists(self):
+        import re
+        text = (support.ROOT / "deploy" / "install.sh").read_text(encoding="utf-8")
+        m = re.search(r"^for f in (.*?); do$", text, re.S | re.M)
+        names = m.group(1).replace(chr(92) + chr(10), " ").split()
+        self.assertIn("smartdevops-apps.path", names)
+        for n in names:
+            self.assertRegex(n, r"^smartdevops[a-z-]*[.](service|timer|path)$")
+            self.assertTrue((support.ROOT / "deploy" / n).is_file(), n)
+
+
 class ConfigTests(unittest.TestCase):
     def test_paths(self):
         cfg = config.load({"SDO_APPS_FILE": "/x/apps.json", "SDO_APPS_CONF": "/x/apps.conf"})

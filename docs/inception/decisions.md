@@ -32,3 +32,4 @@ One row per decision or delivered unit, appended at the end. IDs are never reuse
 | D26 | 3 Dec 2026 | The owner opens the board rarely: slow collections (ports, later databases, apps) run about hourly plus on Refresh. Host health keeps its 5-minute samples (D16). |
 | D27 | 3 Dec 2026 | Goal added: besides the board, SmartDevOps feeds an infrastructure agent. It gathers what runs on the Pi into documentation, so that when the owner starts a new app, an agent can join the work and support it with infrastructure facts (ports in use, services, tunnels, backups, conventions). Proposed units AG-1 and AG-2 in `inception.md` section 10; the approach is open (Q8). |
 | D28 | 3 Dec 2026 | Reserved: build record of unit S2. |
+| D29 | 3 Dec 2026 | Q8 answered: agents get the facts through the infrastructure handbook first (AG-1); live access (AG-2) comes after it. |

@@ -1,6 +1,6 @@
 # Unit S2: services: systemd units, restarts, memory, ports and timers
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "please implement S2", 3 Dec 2026)
 
 Depends on: S0, S1
 Kind: server and front-end

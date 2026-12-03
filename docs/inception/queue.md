@@ -3,3 +3,4 @@
 > A unit that is not listed is never built. Lines that start with # or > are ignored.
 s0-foundation
 s1-overview
+s2-services

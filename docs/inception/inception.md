@@ -129,6 +129,6 @@ Intent: SmartDevOps is also the memory of the Pi for agents. When the owner star
 
 | ID | Question |
 |---|---|
-| Q8 | How should agents reach the facts: the handbook only (AG-1), live queries (AG-2), or both in that order? |
+| Q8 | How should agents reach the facts? **Answered (D29): the handbook first (AG-1), then live access (AG-2).** |
 
 Real host data appears only inside the running app (behind sign-in on the tailnet) and in what it serves, never in this repository.

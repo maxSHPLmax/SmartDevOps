@@ -43,6 +43,9 @@ UNIT_NAME = r"[A-Za-z0-9@_.:\-]{1,120}\.service"
 # Only these systemd properties are ever read. Never Environment, ExecStart or any other property:
 # a unit file on the Pi may hold a token there (inception.md section 8).
 BACKUP_PROPERTIES = "Result,ExecMainStatus,ExecMainExitTimestamp"
+SERVICE_PROPERTIES = ("Id,Description,LoadState,ActiveState,SubState,ActiveEnterTimestamp,NRestarts,"
+                      "MemoryCurrent,MemoryPeak,User,Restart,Result,ExecMainStatus,ExecMainExitTimestamp,"
+                      "FragmentPath,UnitFileState")
 
 ALLOWED: dict[str, Spec] = {
     # S1: failed units (names only)
@@ -53,6 +56,17 @@ ALLOWED: dict[str, Spec] = {
     "backup-result": Spec(("/usr/bin/systemctl", "show", "--property=" + BACKUP_PROPERTIES), extra=(UNIT_NAME,), max_extra=1),
     # S1: throttling; works only if the service user may open the VideoCore device
     "throttled": Spec(("/usr/bin/vcgencmd", "get_throttled"), timeout=5.0),
+    # S2: details of up to 100 units, fixed property list
+    "service-show": Spec(("/usr/bin/systemctl", "show", "--property=" + SERVICE_PROPERTIES),
+                         extra=(UNIT_NAME,), max_extra=100, timeout=20.0),
+    # S2: timers with their next and last run
+    "timers": Spec(("/usr/bin/systemctl", "list-timers", "--all", "--plain", "--no-legend", "--no-pager")),
+}
+
+# The ports helper (root, S2) has its own list; the app never runs these.
+HELPER_ALLOWED: dict[str, Spec] = {
+    "sockets": Spec(("/usr/bin/ss", "-ltunpH")),
+    "serve-status": Spec(("/usr/bin/tailscale", "serve", "status", "--json"), timeout=10.0),
 }
 
 

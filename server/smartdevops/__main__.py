@@ -13,11 +13,11 @@ from .config import ConfigError, load
 from .store import Store
 
 
-def build_app(config, collector=None, start=False):
+def build_app(config, collector=None, services=None, start=False):
     """Build the app with every unit's routes. Later units hook in here."""
     import os
 
-    from . import collect_host
+    from . import collect_host, collect_services
     from .web import App
 
     store = Store(config.db_path)
@@ -31,15 +31,42 @@ def build_app(config, collector=None, start=False):
         mount = os.path.dirname(config.backup_dir.rstrip("/")) if config.backup_dir else ""
         collector = collect_host.HostCollector(store, backup_mount=mount)
     app.collector = collector
-    app.get("/api/overview", lambda r: (200, collect_host.overview(store)))
+
+    # S2: services, timers, ports
+    if services is None:
+        services = collect_services.ServicesCollector(
+            store, own_units=config.own_units, ports_file=config.ports_file, ports_request=config.ports_request)
+    app.services = services
+
+    def overview_payload():
+        data = collect_host.overview(store)
+        view = collect_services.services_view(store)
+        if view.get("snapshot"):
+            extra = collect_services.attention(view)
+            data["attention"] = sorted(data.get("attention", []) + extra,
+                                       key=lambda i: {"bad": 0, "warn": 1}.get(i["level"], 2))
+            if data.get("status") not in (None, "unknown"):
+                levels = {i["level"] for i in data["attention"]}
+                data["status"] = "bad" if "bad" in levels else "warn" if levels else "ok"
+            units = view["snapshot"]["units"]
+            rank = lambda u: (u["active"] != "failed", -u.get("restarts_24h", 0), not u["own"], u["name"])
+            data["services"] = {"counts": view["counts"],
+                                "top": [{k: u[k] for k in ("name", "active", "since", "restarts_24h", "own")}
+                                        for u in sorted(units, key=rank)[:4]]}
+        return data
+
+    app.get("/api/overview", lambda r: (200, overview_payload()))
+    app.get("/api/services", lambda r: (200, collect_services.services_view(store)))
 
     def refresh(_r):
         ran = collector.refresh()
-        return 200, {"ran": ran, **collect_host.overview(store)}
+        services.refresh(request_ports=True)
+        return 200, {"ran": ran, **overview_payload()}
 
     app.post("/api/refresh", refresh)
     if start:
         collector.start()
+        services.start()
     return app
 
 

@@ -21,10 +21,17 @@ class Config:
     backup_keep: int = 14
     secure_cookie: bool = True
     web_dir: Path = Path(__file__).resolve().parents[2] / "web"
+    own_units: tuple[str, ...] = ()
+    ports_file: Path = Path("/var/lib/smartdevops-ports/ports.json")
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "smartdevops.sqlite3"
+
+    @property
+    def ports_request(self) -> Path:
+        """Touched by the app on Refresh; a root .path unit starts the ports helper (D24)."""
+        return self.data_dir / "ports.request"
 
 
 def _int(env: dict, key: str, default: int) -> int:
@@ -54,6 +61,11 @@ def load(env: dict | None = None) -> Config:
         backup_keep=max(1, _int(env, "SDO_BACKUP_KEEP", 14)),
         secure_cookie=env.get("SDO_SECURE_COOKIE", "1").strip() != "0",
     )
+    units = [u.strip().removesuffix(".service") for u in env.get("SDO_OWN_UNITS", "").split(",")]
+    kw["own_units"] = tuple(u for u in units if u)
+    ports = env.get("SDO_PORTS_FILE", "").strip()
+    if ports:
+        kw["ports_file"] = Path(ports)
     web = env.get("SDO_WEB_DIR", "").strip()
     if web:
         kw["web_dir"] = Path(web)

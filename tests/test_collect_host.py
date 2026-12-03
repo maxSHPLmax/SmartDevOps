@@ -185,7 +185,10 @@ class OverviewApiTests(unittest.TestCase):
         store.setup()
         col = ch.HostCollector(store, run.Runner(run.ALLOWED, FakeExec()), root=self.root, statvfs=statvfs,
                                sleep=lambda s: None, hostname=lambda: "pi-test")
-        self.app = build_app(cfg, collector=col)
+        from smartdevops.collect_services import ServicesCollector
+        quiet = run.Runner(run.ALLOWED, lambda argv, timeout: (0, b"", b""))   # no real systemctl in tests
+        svc = ServicesCollector(store, quiet, ports_file=self.tmp.path / "none.json", ports_request=cfg.ports_request)
+        self.app = build_app(cfg, collector=col, services=svc)
         self.app.auth.set_password("correct horse battery", iterations=1000)
         self.live = support.LiveServer(self.app)
 

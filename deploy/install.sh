@@ -113,7 +113,8 @@ else
 fi
 
 say "systemd units and the set-password command"
-for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer; do
+for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer \
+         smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path; do
   run install -m 0644 "$HERE/$f" "$UNITS/$f"
 done
 if [ "$DRY" = 1 ]; then
@@ -138,30 +139,42 @@ if [ "$START" = 1 ]; then
     echo "The service did not start. Previous code is in $APP/server.old and $APP/web.old." >&2
     exit 1
   fi
-  [ -n "$EFFBACKUP" ] && run systemctl enable --now smartdevops-backup.timer
+  if [ -n "$EFFBACKUP" ]; then run systemctl enable --now smartdevops-backup.timer; fi
+  # Ports helper (root, read-only, D24): hourly, and on Refresh through the .path unit.
+  run systemctl enable --now smartdevops-ports.timer smartdevops-ports.path
+  run systemctl start smartdevops-ports.service || echo "    the ports helper failed once: see journalctl -u smartdevops-ports"
   run rm -rf "$APP/server.old" "$APP/web.old"
 fi
 
 say "Tailscale serve (tailnet only, never funnel)"
+SERVE_RESULT="skipped"
 if [ -z "$SERVE_PORT" ]; then
   echo "    skipped (--no-serve)"
 elif [ "$DRY" = 1 ]; then
   echo "    would run: tailscale serve --bg --https=$SERVE_PORT http://127.0.0.1:$EFFPORT"
+elif ! command -v tailscale >/dev/null; then
+  SERVE_RESULT="tailscale command not found"
 else
-  STATUS="$(tailscale serve status 2>/dev/null || true)"
-  if printf '%s\n' "$STATUS" | grep -A2 ":$SERVE_PORT " | grep -q "127.0.0.1:$EFFPORT"; then
-    echo "    already serving on :$SERVE_PORT"
-  elif printf '%s\n' "$STATUS" | grep -q ":$SERVE_PORT "; then
-    echo "HTTPS port $SERVE_PORT is used by another serve entry. Run again with --serve-port <free port>." >&2
-    exit 1
+  STATUS="$(tailscale serve status 2>&1 || true)"
+  if grep -A3 -- ":$SERVE_PORT " <<<"$STATUS" | grep -q -- "127.0.0.1:$EFFPORT"; then
+    SERVE_RESULT="already serving on :$SERVE_PORT"
+  elif grep -q -- ":$SERVE_PORT " <<<"$STATUS"; then
+    SERVE_RESULT="HTTPS port $SERVE_PORT is used by another serve entry: run again with --serve-port <free port>"
+  elif OUT="$(tailscale serve --bg --https="$SERVE_PORT" "http://127.0.0.1:$EFFPORT" 2>&1)"; then
+    if tailscale serve status 2>/dev/null | grep -A3 -- ":$SERVE_PORT " | grep -q -- "127.0.0.1:$EFFPORT"; then
+      SERVE_RESULT="added on :$SERVE_PORT"
+    else
+      SERVE_RESULT="tailscale accepted the command but the entry is not listed: $OUT"
+    fi
   else
-    tailscale serve --bg --https="$SERVE_PORT" "http://127.0.0.1:$EFFPORT"
+    SERVE_RESULT="tailscale serve failed: $OUT"
   fi
+  echo "    $SERVE_RESULT"
 fi
 
 cat <<MSG
 
-Done ($COMMIT).
+Done ($COMMIT). Tailscale serve: $SERVE_RESULT
   1. Set the password (first install only):   sudo smartdevops-set-password
   2. Check:                                     sudo bash $HERE/check.sh
   3. Open on any of your devices on the tailnet: https://<this Pi's tailnet name>:$SERVE_PORT

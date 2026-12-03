@@ -1,6 +1,7 @@
 // Overview page (S1, mock 01): health of the Pi, "Needs a look" and one tile per area.
 import { api } from './api.js';
 import { h } from './dom.js';
+import { ago, bytes, localTime, since } from './util.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 let pollTimer = null;
@@ -13,28 +14,6 @@ const els = {
   text: () => document.getElementById('fresh-text'),
   refresh: () => document.getElementById('refresh'),
 };
-
-function bytes(n) {
-  if (n === null || n === undefined) return '?';
-  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let i = 0;
-  while (Math.abs(n) >= 1024 && i < u.length - 1) { n /= 1024; i += 1; }
-  return `${n.toFixed(i >= 3 ? 1 : 0)} ${u[i]}`;
-}
-
-function ago(seconds) {
-  if (seconds < 60) return 'just now';
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
-  if (seconds < 86400) return `${Math.round(seconds / 3600)} h ago`;
-  return `${Math.round(seconds / 86400)} d ago`;
-}
-
-function localTime(isoText, withDay = false) {
-  if (!isoText) return '?';
-  const d = new Date(isoText);
-  const opt = withDay ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' };
-  return d.toLocaleString(undefined, opt);
-}
 
 function lvl(metric, value, thresholds) {
   if (value === null || value === undefined || !thresholds) return 'ok';
@@ -144,7 +123,24 @@ function attentionCard(items) {
 function tile(title, unit, page) {
   return h('div', { class: 'card' },
     h('div', { class: 'area-h' }, h('h2', { text: title }), h('a', { class: 'more', href: `#/${page}`, text: 'Open ›' })),
-    h('p', { class: 'later', text: `Arrives with ${unit}.` }));
+    h('p', { class: 'later', text: unit.startsWith('S') ? `Arrives with ${unit}.` : `Waiting for ${unit}.` }));
+}
+
+function servicesTile(sv) {
+  if (!sv) return tile('Services', 'the first services collection', 'services');
+  const c = sv.counts;
+  const dot = (u) => (u.active === 'failed' ? 'bad' : u.restarts_24h ? 'warn' : 'ok');
+  return h('div', { class: 'card' },
+    h('div', { class: 'area-h' }, h('h2', { text: 'Services' }), h('a', { class: 'more', href: '#/services', text: 'All ›' })),
+    h('div', { class: 'counts' },
+      h('span', {}, h('b', { text: String(c.running) }), 'running'),
+      h('span', {}, h('b', { text: String(c.failed) }), 'failed'),
+      h('span', {}, h('b', { text: String(c.restarts_24h) }), 'restarts 24 h')),
+    h('div', { class: 'rows' }, sv.top.map((u) => h('div', { class: 'row' },
+      h('span', { class: `s ${dot(u)}` }), h('span', { class: 'nm', text: u.name }),
+      h('span', { class: 'r' }, u.active === 'failed' ? h('span', { class: 'pill p-bad', text: 'failed' })
+        : u.restarts_24h ? h('span', { class: 'pill p-warn', text: `${u.restarts_24h} restarts` })
+          : h('span', { class: 'meta hide-s', text: since(u.since) }))))));
 }
 
 function fresh(d) {
@@ -172,7 +168,7 @@ function draw(d) {
     h('section', { class: 'grid areas' },
       attentionCard(d.attention),
       tile('Exposure', 'S5', 'network'),
-      tile('Services', 'S2', 'services'),
+      servicesTile(d.services),
       tile('Apps', 'S4', 'apps'),
       tile('Databases', 'S3', 'databases'),
       tile('Latest errors', 'S6', 'logs')),

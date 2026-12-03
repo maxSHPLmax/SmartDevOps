@@ -1,6 +1,6 @@
 # Unit S3: databases: size, growth, structure, integrity and backups
 
-**Status: waiting for "please implement"** (mock 04 approved by the owner, "looks good", 3 Dec 2026; D32 to D34)
+**Status: approved for build** (owner: "please implement S3", 3 Dec 2026; mock 04 approved, D32 to D34)
 
 Depends on: S0, S1, S2, UI-1
 Kind: server, root helper and front end

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -17,7 +18,7 @@ from typing import Callable
 
 from .collect_host import parse_show, parse_systemd_time, parse_unit_list
 from .mask import mask_obj
-from .run import CommandFailed, CommandNotAllowed, Runner
+from .run import UNIT_NAME, CommandFailed, CommandNotAllowed, Runner
 from .store import Store, iso, utcnow
 
 INTERVAL_SECONDS = 3600
@@ -122,6 +123,10 @@ class ServicesCollector:
 
     def _show(self, units: list[str]) -> dict[str, dict]:
         props = {}
+        skipped = [u for u in units if not re.fullmatch(UNIT_NAME, u)]
+        if skipped:   # one odd name must not make the runner refuse the whole batch
+            log.warning("skipping %d unit names the allow-list does not accept", len(skipped))
+        units = [u for u in units if re.fullmatch(UNIT_NAME, u)]
         for i in range(0, len(units), BATCH):
             out = self._cmd("service-show", units[i:i + BATCH])
             for block in parse_show_blocks(out or ""):

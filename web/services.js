@@ -83,7 +83,7 @@ function detail(u) {
       h('span', { class: `pill ${u.own ? 'p-info' : 'p-mute'} r`, text: u.own ? 'yours' : 'system' })),
     h('div', { class: 'note', text: u.description }),
     h('dl', { class: 'kv' },
-      kv('State', `${u.active}${u.sub ? ` (${u.sub})` : ''}${u.since ? ` since ${localTime(u.since, true)}` : ''}`),
+      kv('State', `${u.active || 'unknown'}${u.sub ? ` (${u.sub})` : ''}${u.since ? ` since ${localTime(u.since, true)}` : ''}`),
       kv('Runs as', h('span', { class: 'mono', text: u.user })),
       kv('Restart policy', u.restart_policy || '—'),
       kv('Restarts', `${u.restarts_24h || 0} in 24 h · ${u.restarts ?? '—'} since start`),

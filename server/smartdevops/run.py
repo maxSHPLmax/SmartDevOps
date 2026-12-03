@@ -39,7 +39,9 @@ class Result:
 
 
 # Each unit adds its own entries here. Nothing on this list changes the system.
-UNIT_NAME = r"[A-Za-z0-9@_.:\-]{1,120}\.service"
+# Escaped names such as systemd-fsck@dev-disk-by-uuid-....service carry a backslash; no shell is used.
+# The first character is a letter or digit, so a name can never be read as an option.
+UNIT_NAME = r"[A-Za-z0-9][A-Za-z0-9@_.:\\-]{0,199}\.service"
 # Only these systemd properties are ever read. Never Environment, ExecStart or any other property:
 # a unit file on the Pi may hold a token there (inception.md section 8).
 BACKUP_PROPERTIES = "Result,ExecMainStatus,ExecMainExitTimestamp"

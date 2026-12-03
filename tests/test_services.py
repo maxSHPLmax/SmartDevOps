@@ -24,6 +24,8 @@ UNITS = (
     "sys-idle.service loaded inactive dead Idle system unit\n"
     "gone.service not-found inactive dead gone.service\n"
     "job-sync.service loaded inactive dead Sync job\n"
+    "systemd-fsck@dev-disk-by\\x2duuid-0000.service loaded active exited File system check\n"
+    "odd;name.service loaded active running Odd\n"
 )
 
 
@@ -274,12 +276,23 @@ class CollectorTests(unittest.TestCase):
             run.Runner(run.ALLOWED, self.exec).run("service-show", ["--property=Environment"])
         with self.assertRaises(run.CommandNotAllowed):
             run.Runner(run.ALLOWED, self.exec).run("service-show", ["a.service"] * 101)
+        for bad in ("--global.service", "-x.service", "a b.service", "a;b.service"):
+            with self.assertRaises(run.CommandNotAllowed, msg=bad):
+                run.Runner(run.ALLOWED, self.exec).run("service-show", [bad])
 
     def test_units_shown_own_and_ports(self):
         snap = self.col.collect()
         units = {u["unit"]: u for u in snap["units"]}
         # inactive system units and not-found units are left out; own units stay whatever their state
-        self.assertEqual(sorted(units), ["app-one.service", "app-three.service", "app-two.service", "sys-daemon.service"])
+        self.assertEqual(sorted(units), ["app-one.service", "app-three.service", "app-two.service", "odd;name.service",
+                                         "sys-daemon.service",
+                                         "systemd-fsck@dev-disk-by\\x2duuid-0000.service"])
+        # escaped names reach systemctl; a name the allow-list refuses is skipped, not the whole batch
+        shows = [c for c in self.exec.calls if c[1] == "show"]
+        self.assertIn("systemd-fsck@dev-disk-by\\x2duuid-0000.service", shows[0])
+        self.assertEqual(units["app-one.service"]["active"], "active")
+        self.assertIsNone(units["odd;name.service"]["active"])          # listed, details unknown
+        self.assertNotIn("odd;name.service", sum(shows, []))
         self.assertTrue(units["app-three.service"]["own"])
         self.assertFalse(units["sys-daemon.service"]["own"])
         self.assertEqual(units["sys-daemon.service"]["user"], "root")

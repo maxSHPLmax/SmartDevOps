@@ -21,3 +21,6 @@ One row per decision or delivered unit, appended at the end. IDs are never reuse
 | D15 | 3 Dec 2026 | Apps: every app service, timer and cron job of the owner's apps, plus host services (Tailscale, Cloudflare Tunnel, Samba, remote desktop, SSH, mail, NFS). Per app: state and since when, restarts, deployed commit or tag, last deploy, URL and exposure, health check. Apps not deployed (GymTracker) are left off until they are. |
 | D16 | 3 Dec 2026 | History: current state plus trends of disk, memory, CPU temperature, restarts per service and database size, sampled every 5 minutes and kept 30 days, written to the backup stick rather than the SD card where possible. |
 | D17 | 3 Dec 2026 | Alerts: not in the first release; considered after S1 to S6. |
+| D18 | 3 Dec 2026 | Mock 01 (shell and overview) approved by the owner ("Overview looks good"). |
+| D19 | 3 Dec 2026 | Reserved: build record of unit S0. |
+| D20 | 3 Dec 2026 | Reserved: build record of unit S1. |

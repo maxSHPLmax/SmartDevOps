@@ -12,3 +12,5 @@
 *.json text eol=lf
 # The decision log grows at its end from the design session and from build records: keep both sides on a merge.
 docs/inception/decisions.md merge=union
+# Synthetic /proc and /sys fixtures are read as Linux files.
+tests/fixtures/** text eol=lf

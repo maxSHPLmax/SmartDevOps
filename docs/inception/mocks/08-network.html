@@ -223,7 +223,7 @@ table.mini td.num{text-align:right}
 
     <!-- Entry points -->
     <div class="view on" id="v-ep">
-      <div class="tbar"><span>Read 12:09 · serve and funnel from Tailscale, routes from the Cloudflare Tunnel's last configuration, listening sockets from the ports helper.</span><span class="sp"></span><button class="btn">Columns ▾</button></div>
+      <div class="tbar"><span>Read 12:09 · serve and funnel from Tailscale, Cloudflare routes declared in network.conf (1 route), listening sockets from the ports helper.</span><span class="sp"></span><button class="btn">Columns ▾</button></div>
       <div class="alert"><b>New public entry:</b> Funnel :8443 /hooks → 127.0.0.1:9100 (app-four) since 2 Dec 21:40. Check that this was intended.</div>
       <div class="layout">
         <div>
@@ -235,7 +235,7 @@ table.mini td.num{text-align:right}
               <tr class="sel"><td><span class="tag t-pub">funnel</span></td><td class="mono">:8443 /hooks<span class="new">NEW</span></td><td class="mono">127.0.0.1:9100</td><td>app-four</td><td><span class="st"><i></i>200 · 41 ms</span></td><td>2 Dec</td></tr>
               <tr><td><span class="tag t-pub">funnel</span></td><td class="mono">:443 /</td><td class="mono">127.0.0.1:8080</td><td>app-one</td><td><span class="st"><i></i>200 · 18 ms</span></td><td>14 Oct</td></tr>
               <tr><td><span class="tag t-pub">funnel</span></td><td class="mono">:10000 /</td><td class="mono">127.0.0.1:5001</td><td>app-three</td><td><span class="st warn"><i></i>200 · 1.4 s</span></td><td>30 Sep</td></tr>
-              <tr><td><span class="tag t-cf">cloudflare</span></td><td class="mono">grades.example.org</td><td class="mono">localhost:5001</td><td>app-three</td><td><span class="st warn"><i></i>200 · 1.4 s</span></td><td>30 Sep</td></tr>
+              <tr><td><span class="tag t-cf">cloudflare</span></td><td class="mono">grades.example.org <span class="badge b-sys">declared</span></td><td class="mono">localhost:5001</td><td>app-three</td><td><span class="st warn"><i></i>200 · 1.4 s</span></td><td>30 Sep</td></tr>
               <tr><td><span class="tag t-tail">tailnet</span></td><td class="mono">:8444 /</td><td class="mono">127.0.0.1:8090</td><td>app-two</td><td><span class="st"><i></i>200 · 22 ms</span></td><td>2 Nov</td></tr>
               <tr><td><span class="tag t-tail">tailnet</span></td><td class="mono">:8445 /</td><td class="mono">127.0.0.1:5001</td><td>app-three</td><td><span class="st warn"><i></i>200 · 1.4 s</span></td><td>30 Sep</td></tr>
               <tr><td><span class="tag t-tail">tailnet</span></td><td class="mono">:8446 /</td><td class="mono">127.0.0.1:8770</td><td>smartdevops</td><td><span class="st"><i></i>200 · 9 ms</span></td><td>3 Dec</td></tr>
@@ -251,7 +251,7 @@ table.mini td.num{text-align:right}
             <div class="mrow"><div class="l1"><span class="tag t-pub">funnel</span>:8443 /hooks<span class="new">NEW</span><span class="r dim">app-four</span></div><div class="l2">→ 127.0.0.1:9100 · 200 · 41 ms</div></div>
             <div class="mrow"><div class="l1"><span class="tag t-pub">funnel</span>:443 /<span class="r dim">app-one</span></div><div class="l2">→ 127.0.0.1:8080 · 200 · 18 ms</div></div>
             <div class="mrow"><div class="l1"><span class="tag t-pub">funnel</span>:10000 /<span class="r dim">app-three</span></div><div class="l2">→ 127.0.0.1:5001 · 200 · 1.4 s (slow)</div></div>
-            <div class="mrow"><div class="l1"><span class="tag t-cf">cloudflare</span>grades.example.org<span class="r dim">app-three</span></div><div class="l2">→ localhost:5001 · 200 · 1.4 s (slow)</div></div>
+            <div class="mrow"><div class="l1"><span class="tag t-cf">cloudflare</span>grades.example.org<span class="r dim">app-three</span></div><div class="l2">declared · → localhost:5001 · 200 · 1.4 s (slow)</div></div>
             <div class="mrow"><div class="l1"><span class="tag t-tail">tailnet</span>:8444 /<span class="r dim">app-two</span></div><div class="l2">→ 127.0.0.1:8090 · 200 · 22 ms</div></div>
             <div class="mrow"><div class="l1"><span class="tag t-tail">tailnet</span>:8445 /<span class="r dim">app-three</span></div><div class="l2">→ 127.0.0.1:5001 · 200 · 1.4 s (slow)</div></div>
             <div class="mrow"><div class="l1"><span class="tag t-tail">tailnet</span>:8446 /<span class="r dim">smartdevops</span></div><div class="l2">→ 127.0.0.1:8770 · 200 · 9 ms</div></div>

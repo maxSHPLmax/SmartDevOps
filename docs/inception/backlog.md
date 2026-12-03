@@ -10,7 +10,7 @@ Index of proposed and open work. The decision log and the briefs win.
 | UI-1 look | Built (D31), deployed |
 | S3 databases, S3b found automatically | Built (D35, D37, D38), deployed |
 | S4 Apps and Host pages | Built (D44, D45), deployed |
-| S5 Network (mock 08, D46 to D53) | Brief `units/s5-network.md` proposed; build record D54 reserved; waits for "please implement" |
+| S5 Network (mock 08, D46 to D53) | Approved for build 3 Dec 2026; brief `units/s5-network.md`, build record D54 reserved |
 | S6 Logs | Proposed in `inception.md` section 7, not yet briefed |
 | AG-1 handbook, AG-2 agent access | Proposed (D27); order AG-1 then AG-2 (D29) |
 | OPS-1 runner and board | Proposed (D9) |

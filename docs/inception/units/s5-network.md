@@ -1,6 +1,6 @@
 # Unit S5: Network page (entry points, connections, outside services)
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "Please implement", 3 Dec 2026; mock 08 approved, D46 to D53)
 
 Depends on: S2 (ports helper), S4 (apps, health check, `apps.conf`)
 Kind: root helper, collector and front end

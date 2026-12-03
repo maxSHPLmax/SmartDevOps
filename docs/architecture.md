@@ -22,6 +22,7 @@ Read-only board of the Pi it runs on. Python 3.11+ standard library, SQLite, pla
 | `mask.py` | Masks values of secret-looking keys (`TOKEN`, `KEY`, `SECRET`, `PASS`, `PWD`, `AUTH`, `COOKIE`, `CREDENTIAL`, `DSN`), `user:pass@` in URLs, user parts in `*_URL` values and bearer tokens. `find_unmasked` backs the fixture scan test. |
 | `run.py` | The only way to start a program: an allow-list in code (absolute path, fixed arguments, a regex per extra argument), argument list, no shell, timeout, minimal environment, output capped at 256 KiB. |
 | `backup.py` | The daily copy of the store. |
+| `collect_host.py` | S1 collector `host`: health of the Pi (see below). |
 | `__main__.py` | `serve`, `migrate`, `set-password`, `backup`, `version`. |
 
 ## Store
@@ -31,10 +32,35 @@ Read-only board of the Pi it runs on. Python 3.11+ standard library, SQLite, pla
 | `schema_version` | 0001 | Applied migrations. |
 | `settings` | 0001 | `password_hash` and later app settings. |
 | `sessions` | 0001 | `token_hash`, `created_at`, `expires_at`. |
+| `snapshot` | 0002 | Latest masked state per collector (`kind`, `taken_at`, `json`); older rows of the same kind are deleted. |
+| `sample` | 0002 | Trend values (`taken_at`, `metric`, `value`): `cpu`, `mem`, `temp`, `disk_root`, `disk_root_used`, `disk_backup`; kept 30 days (D16). |
+
+## Collector `host` (S1)
+
+Runs in a thread every 5 minutes and on Refresh (at most once per 30 s). Reads without root:
+`/proc/uptime`, `/proc/loadavg`, `/proc/stat` (two reads 0.5 s apart for CPU %), `/proc/meminfo`,
+`/sys/class/thermal/thermal_zone0/temp`, `/etc/os-release`, `os.statvfs` of `/` and of the backup stick
+(the parent of `SDO_BACKUP_DIR`). Allow-listed commands (`run.py`):
+
+| Name | Command | Why |
+|---|---|---|
+| `failed-units` | `systemctl list-units --state=failed --plain --no-legend --no-pager` | Failed unit names |
+| `service-units` | `systemctl list-units --type=service --all --plain --no-legend --no-pager` | Find `*-backup.service` units |
+| `backup-result` | `systemctl show --property=Result,ExecMainStatus,ExecMainExitTimestamp <unit>` | Backup result; **never** `Environment` or `ExecStart` |
+| `throttled` | `vcgencmd get_throttled` | Throttling; reported as unknown when the service user cannot open the device (expected under `PrivateDevices=true`) |
+
+Every snapshot passes through `mask.mask_obj` before it is stored.
+
+Thresholds (warn, bad): disk 85 / 95 % used, temperature 75 / 80 °C, memory 90 / 97 % used. A backup unit is flagged
+when its last result is not success, when it ended more than 26 hours ago, or when it has not run since boot.
+The page turns the snapshot dot amber after 15 minutes and red after 1 hour.
+
+API: `GET /api/overview` (latest snapshot, 24-hour CPU, temperature and memory samples, 7-day SD card growth,
+"Needs a look" items, status), `POST /api/refresh` (runs the collector unless it ran in the last 30 s).
 
 ## Front end (`web/`)
 
-One page shell (`index.html`) and a sign-in page, ES modules without a build step: `app.js` (navigation by hash, theme, sign-out, delegated `data-act` clicks), `api.js`, `dom.js` (elements built without `innerHTML`), `pages.js` (page registry; each unit replaces its placeholder), `overview.js`, `app.css` (from mock 01). Sidebar on wide screens, bottom tab bar under 760 px, light and dark theme kept in `localStorage`.
+One page shell (`index.html`) and a sign-in page, ES modules without a build step: `app.js` (navigation by hash, theme, sign-out, delegated `data-act` clicks), `api.js`, `dom.js` (elements built without `innerHTML`), `pages.js` (page registry; each unit replaces its placeholder), `overview.js` (S1: banner, six health cards with inline SVG sparklines, "Needs a look", placeholder tiles for S2 to S6; polls every 60 s), `app.css` (from mock 01). Sidebar on wide screens, bottom tab bar under 760 px, light and dark theme kept in `localStorage`.
 
 ## Security summary
 

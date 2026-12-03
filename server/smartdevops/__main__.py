@@ -13,8 +13,11 @@ from .config import ConfigError, load
 from .store import Store
 
 
-def build_app(config):
+def build_app(config, collector=None, start=False):
     """Build the app with every unit's routes. Later units hook in here."""
+    import os
+
+    from . import collect_host
     from .web import App
 
     store = Store(config.db_path)
@@ -22,6 +25,21 @@ def build_app(config):
     auth = Auth(store)
     app = App(config, auth)
     app.store = store
+
+    # S1: health of the Pi
+    if collector is None:
+        mount = os.path.dirname(config.backup_dir.rstrip("/")) if config.backup_dir else ""
+        collector = collect_host.HostCollector(store, backup_mount=mount)
+    app.collector = collector
+    app.get("/api/overview", lambda r: (200, collect_host.overview(store)))
+
+    def refresh(_r):
+        ran = collector.refresh()
+        return 200, {"ran": ran, **collect_host.overview(store)}
+
+    app.post("/api/refresh", refresh)
+    if start:
+        collector.start()
     return app
 
 
@@ -67,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Backup written: %s" % path.name)
         return 0
 
-    app = build_app(config)
+    app = build_app(config, start=True)
     srv = app.server()
     logging.getLogger("smartdevops").info(
         "SmartDevOps %s listening on http://%s:%d", version(), config.host, config.port

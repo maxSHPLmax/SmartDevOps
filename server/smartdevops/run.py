@@ -38,8 +38,22 @@ class Result:
     truncated: bool = False
 
 
-# S0 allow-lists nothing that touches the system. Each later unit adds its own entries here.
-ALLOWED: dict[str, Spec] = {}
+# Each unit adds its own entries here. Nothing on this list changes the system.
+UNIT_NAME = r"[A-Za-z0-9@_.:\-]{1,120}\.service"
+# Only these systemd properties are ever read. Never Environment, ExecStart or any other property:
+# a unit file on the Pi may hold a token there (inception.md section 8).
+BACKUP_PROPERTIES = "Result,ExecMainStatus,ExecMainExitTimestamp"
+
+ALLOWED: dict[str, Spec] = {
+    # S1: failed units (names only)
+    "failed-units": Spec(("/usr/bin/systemctl", "list-units", "--state=failed", "--plain", "--no-legend", "--no-pager")),
+    # S1: every loaded service, to find *-backup.service units
+    "service-units": Spec(("/usr/bin/systemctl", "list-units", "--type=service", "--all", "--plain", "--no-legend", "--no-pager")),
+    # S1: result of a backup unit, fixed property list
+    "backup-result": Spec(("/usr/bin/systemctl", "show", "--property=" + BACKUP_PROPERTIES), extra=(UNIT_NAME,), max_extra=1),
+    # S1: throttling; works only if the service user may open the VideoCore device
+    "throttled": Spec(("/usr/bin/vcgencmd", "get_throttled"), timeout=5.0),
+}
 
 
 def _default_exec(argv: list[str], timeout: float) -> tuple[int, bytes, bytes]:

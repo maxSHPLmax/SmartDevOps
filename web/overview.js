@@ -1,11 +1,206 @@
-// Overview page. S0 ships the empty frame; S1 fills it with the health of the Pi.
+// Overview page (S1, mock 01): health of the Pi, "Needs a look" and one tile per area.
+import { api } from './api.js';
 import { h } from './dom.js';
+
+const SVG = 'http://www.w3.org/2000/svg';
+let pollTimer = null;
+let view = null;
+
+const els = {
+  host: () => document.getElementById('host'),
+  fresh: () => document.getElementById('fresh'),
+  dot: () => document.getElementById('fresh-dot'),
+  text: () => document.getElementById('fresh-text'),
+  refresh: () => document.getElementById('refresh'),
+};
+
+function bytes(n) {
+  if (n === null || n === undefined) return '?';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (Math.abs(n) >= 1024 && i < u.length - 1) { n /= 1024; i += 1; }
+  return `${n.toFixed(i >= 3 ? 1 : 0)} ${u[i]}`;
+}
+
+function ago(seconds) {
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} h ago`;
+  return `${Math.round(seconds / 86400)} d ago`;
+}
+
+function localTime(isoText, withDay = false) {
+  if (!isoText) return '?';
+  const d = new Date(isoText);
+  const opt = withDay ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' };
+  return d.toLocaleString(undefined, opt);
+}
+
+function lvl(metric, value, thresholds) {
+  if (value === null || value === undefined || !thresholds) return 'ok';
+  const [warn, bad] = thresholds[metric];
+  return value >= bad ? 'bad' : value >= warn ? 'warn' : 'ok';
+}
+
+function spark(points) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'spark');
+  svg.setAttribute('viewBox', '0 0 100 28');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  if (!points || points.length < 2) return svg;
+  const vals = points.map((p) => p[1]);
+  const t0 = Date.parse(points[0][0]);
+  const t1 = Date.parse(points[points.length - 1][0]);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const span = hi - lo || 1;
+  const xy = points.map((p) => [
+    t1 > t0 ? ((Date.parse(p[0]) - t0) / (t1 - t0)) * 100 : 0,
+    26 - ((p[1] - lo) / span) * 22,
+  ]);
+  const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+  const area = document.createElementNS(SVG, 'path');
+  area.setAttribute('class', 'area');
+  area.setAttribute('d', `${line} L100 28 L0 28Z`);
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', line);
+  svg.append(area, path);
+  return svg;
+}
+
+function bar(percent, level) {
+  const i = h('i', { class: level === 'ok' ? '' : level });
+  i.style.width = `${Math.max(0, Math.min(100, percent || 0))}%`;
+  return h('div', { class: 'bar' }, i);
+}
+
+function value(main, unit, level = 'ok') {
+  return h('div', { class: `v ${level === 'ok' ? '' : level}` }, main, unit ? h('small', { text: unit }) : null);
+}
+
+function card(label, ...body) {
+  return h('div', { class: 'card' }, h('div', { class: 'k', text: label }), ...body);
+}
+
+function healthCards(d) {
+  const s = d.snapshot;
+  const th = d.thresholds;
+  const up = s.uptime_s || 0;
+  const days = Math.floor(up / 86400), hours = Math.floor((up % 86400) / 3600);
+  const mem = s.memory || {};
+  const root = (s.disks || {}).root || {};
+  const backups = s.backups || [];
+  const okBackups = backups.filter((b) => b.ok).length;
+  const lastBackup = backups.filter((b) => b.ok).map((b) => b.ended_at).filter(Boolean).sort().pop();
+  const stick = (s.disks || {}).backup;
+  const growth = d.disk_root_growth_7d;
+  const thr = s.throttled || {};
+  const tempLevel = lvl('temp', s.temp_c, th);
+
+  return h('section', { class: 'grid health' },
+    card('Uptime', value(String(days), ' d ', 'ok'), h('div', { class: 'note', text: `${hours} h · since ${localTime(s.boot_at, true)}` })),
+    card('CPU', value(s.cpu_percent === null ? '?' : String(Math.round(s.cpu_percent)), ' %'),
+      spark(d.series.cpu), h('div', { class: 'note', text: s.load ? `Load ${s.load.map((x) => x.toFixed(2)).join(' · ')}` : '' })),
+    card('Memory', value(mem.used ? bytes(mem.used).split(' ')[0] : '?', ` / ${bytes(mem.total)}`, lvl('mem', mem.percent, th)),
+      bar(mem.percent, lvl('mem', mem.percent, th)),
+      h('div', { class: 'note', text: mem.swap_total ? `Swap ${mem.swap_percent ?? 0} %` : 'No swap' })),
+    card('SD card', value(root.percent === undefined || root.percent === null ? '?' : String(Math.round(root.percent)), ' %', lvl('disk', root.percent, th)),
+      bar(root.percent, lvl('disk', root.percent, th)),
+      h('div', { class: 'note', text: `${bytes(root.free)} free${growth !== null && growth !== undefined ? ` · ${growth >= 0 ? '+' : ''}${bytes(growth)} in 7 d` : ''}` })),
+    card('Temperature', value(s.temp_c === null ? '?' : String(Math.round(s.temp_c)), ' °C', tempLevel),
+      spark(d.series.temp),
+      h('div', { class: 'note', text: !thr.known ? 'Throttling: unknown' : thr.now.length ? `Throttling: ${thr.now.join(', ')}` : 'No throttling' })),
+    card('Last backup', value(lastBackup ? localTime(lastBackup) : '—', ''),
+      h('div', { class: 'note', text: `${okBackups} of ${backups.length} jobs OK${stick && stick.percent !== undefined && stick.percent !== null ? ` · stick ${Math.round(stick.percent)} % used` : ''}` })),
+  );
+}
+
+function banner(d) {
+  const n = d.attention.length;
+  const cls = d.status === 'bad' ? 'bad' : d.status === 'warn' ? 'warn' : 'ok';
+  const head = cls === 'ok' ? 'Healthy, nothing needs a look'
+    : cls === 'bad' ? `${n} ${n === 1 ? 'thing needs' : 'things need'} attention`
+      : `Healthy, ${n} ${n === 1 ? 'thing needs' : 'things need'} a look`;
+  const counts = {};
+  for (const i of d.attention) counts[i.area] = (counts[i.area] || 0) + 1;
+  const sub = Object.entries(counts).map(([a, c]) => `${a} ${c}`).join(" · ");
+  return h('div', { class: `banner ${cls}` },
+    h('div', { class: 'big', text: cls === 'ok' ? '✓' : '!' }),
+    h('div', {}, h('b', { text: head }), sub ? h('div', { class: 'sub', text: sub }) : null));
+}
+
+function attentionCard(items) {
+  const pill = { Services: 'p-bad', Backup: 'p-warn', Disk: 'p-warn', Pi: 'p-warn' };
+  return h('div', { class: 'card attn span2' },
+    h('div', { class: 'area-h' }, h('h2', { text: 'Needs a look' }), h('span', { class: `pill ${items.length ? 'p-warn' : 'p-ok'}`, text: String(items.length) })),
+    items.length
+      ? h('div', { class: 'rows' }, items.map((i) => h('div', { class: 'row' },
+        h('span', { class: `s ${i.level}` }),
+        h('div', {}, h('div', { class: 'nm', text: i.title }), i.why ? h('div', { class: 'why', text: i.why }) : null),
+        h('span', { class: 'r' }, h('span', { class: `pill ${i.level === 'bad' ? 'p-bad' : pill[i.area] || 'p-warn'}`, text: i.area })))))
+      : h('p', { class: 'muted', text: 'Nothing right now.' }));
+}
+
+function tile(title, unit, page) {
+  return h('div', { class: 'card' },
+    h('div', { class: 'area-h' }, h('h2', { text: title }), h('a', { class: 'more', href: `#/${page}`, text: 'Open ›' })),
+    h('p', { class: 'later', text: `Arrives with ${unit}.` }));
+}
+
+function fresh(d) {
+  const age = d.age_s ?? Infinity;
+  els.fresh().hidden = false;
+  els.dot().className = `dot ${age > 3600 ? 'bad' : age > 900 ? 'warn' : ''}`;
+  els.text().textContent = d.taken_at ? `Snapshot ${ago(age)}` : 'No snapshot yet';
+  const host = d.snapshot && d.snapshot.host;
+  els.host().hidden = !host;
+  if (host) els.host().textContent = [host.name, host.os, host.machine].filter(Boolean).join(' · ');
+}
+
+function draw(d) {
+  if (!view) return;
+  view.replaceChildren();
+  fresh(d);
+  if (!d.snapshot) {
+    view.append(h('div', { class: 'card empty' }, h('h2', { text: 'No data yet' }),
+      h('p', { class: 'muted', text: 'The first collection runs a few seconds after start. Press Refresh.' })));
+    return;
+  }
+  view.append(
+    banner(d),
+    healthCards(d),
+    h('section', { class: 'grid areas' },
+      attentionCard(d.attention),
+      tile('Exposure', 'S5', 'network'),
+      tile('Services', 'S2', 'services'),
+      tile('Apps', 'S4', 'apps'),
+      tile('Databases', 'S3', 'databases'),
+      tile('Latest errors', 'S6', 'logs')),
+  );
+}
+
+async function load() {
+  try { draw(await api.get('/api/overview')); } catch (e) { if (view) view.replaceChildren(h('div', { class: 'card empty' }, h('h2', { text: 'Could not load' }), h('p', { class: 'muted', text: e.message }))); }
+}
 
 export const overview = {
   title: 'Overview',
-  render(view) {
-    view.append(h('div', { class: 'card empty' },
-      h('h2', { text: 'Overview' }),
-      h('p', { class: 'muted', text: 'The health of the Pi arrives with S1.' })));
+  async render(v) {
+    view = v;
+    els.refresh().hidden = false;
+    await load();
+    clearInterval(pollTimer);
+    pollTimer = setInterval(load, 60000);
+  },
+  async refresh() {
+    const b = els.refresh();
+    b.disabled = true;
+    try { draw(await api.post('/api/refresh', {})); } catch { await load(); }
+    b.disabled = false;
+  },
+  leave() {
+    clearInterval(pollTimer);
+    view = null;
+    for (const k of ['host', 'fresh', 'refresh']) els[k]().hidden = true;
   },
 };

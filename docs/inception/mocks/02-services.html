@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Services (mock 02)</title>
+<!-- Mock 02: the Services page (unit S2). All data is synthetic: names, ports, users and times are made up. -->
+<style>
+:root{
+  --bg:#0d1117;--panel:#151b23;--panel2:#1b2230;--line:#262f3d;--text:#e6edf3;--muted:#8b97a8;--faint:#5c6878;
+  --ok:#3fb950;--warn:#d29922;--bad:#f85149;--info:#58a6ff;--pub:#c084fc;
+  --ok-bg:rgba(63,185,80,.12);--warn-bg:rgba(210,153,34,.14);--bad-bg:rgba(248,81,73,.13);--info-bg:rgba(88,166,255,.12);--pub-bg:rgba(192,132,252,.14);
+  --r:14px;--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"Cascadia Code",Consolas,monospace;
+}
+:root[data-theme=light]{
+  --bg:#f5f7fa;--panel:#fff;--panel2:#f0f3f7;--line:#e1e6ee;--text:#1b2330;--muted:#5d6b7e;--faint:#9aa6b6;
+  --ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--info:#0969da;--pub:#8250df;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font)}
+a{color:inherit;text-decoration:none}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+.side{position:sticky;top:0;height:100vh;padding:18px 12px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font-weight:650;font-size:15px}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#58a6ff,#c084fc);display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;color:var(--muted)}
+.nav a.on{background:var(--info-bg);color:var(--text)}
+.nav .ic{width:18px;text-align:center}
+.nav .n{margin-left:auto;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--warn-bg);color:var(--warn)}
+.side .foot{margin-top:auto;padding:10px;color:var(--faint);font-size:12px;line-height:1.7}
+main{padding:22px 28px 90px;max-width:1280px;width:100%}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.top h1{font-size:22px;margin:0;font-weight:650}
+.host{color:var(--muted);font-family:var(--mono);font-size:12.5px;padding:3px 9px;border:1px solid var(--line);border-radius:99px}
+.spacer{flex:1}
+.fresh{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:9px;padding:7px 12px;font:inherit;cursor:pointer}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.v{font-size:24px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
+.v.warn{color:var(--warn)}.v.bad{color:var(--bad)}
+.note{color:var(--muted);font-size:12px;margin-top:6px}
+.area-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.area-h h2{font-size:15px;margin:0;font-weight:620}
+.pill{font-size:11.5px;padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap}
+.p-ok{background:var(--ok-bg);color:var(--ok)}.p-warn{background:var(--warn-bg);color:var(--warn)}.p-bad{background:var(--bad-bg);color:var(--bad)}.p-info{background:var(--info-bg);color:var(--info)}.p-mute{background:var(--panel2);color:var(--muted)}
+.rows{display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .nm{font-weight:550}
+.row .meta{color:var(--muted);font-size:12px;font-family:var(--mono)}
+.row .r{margin-left:auto;display:flex;gap:6px;align-items:center}
+.s{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+.s.ok{background:var(--ok)}.s.warn{background:var(--warn)}.s.bad{background:var(--bad)}
+.later{color:var(--faint);font-size:12.5px}
+.tabs{display:none}
+/* mock 02 additions */
+.counts2{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chip.on{background:var(--info-bg);color:var(--text);border-color:transparent}
+.chip b{color:var(--text);margin-left:4px}
+.search{flex:1;min-width:160px;max-width:280px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 11px;color:var(--text);font:inherit}
+.split{display:grid;grid-template-columns:1fr 360px;gap:14px;align-items:start}
+table.svc{width:100%;border-collapse:collapse}
+table.svc th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.svc td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.svc tr[data-sel]{cursor:pointer}
+table.svc tr[data-sel]:hover td{background:var(--panel2)}
+table.svc tr.sel td{background:var(--info-bg)}
+table.svc .nm{font-weight:560}
+table.svc .desc{color:var(--muted);font-size:12px}
+.mono{font-family:var(--mono);font-size:12px;white-space:nowrap}
+.ports{display:flex;gap:4px;flex-wrap:wrap}
+.port{font-family:var(--mono);font-size:11.5px;padding:1px 6px;border-radius:6px;background:var(--panel2);color:var(--muted)}
+.port.lan{background:var(--warn-bg);color:var(--warn)}
+.port.tail{background:var(--info-bg);color:var(--info)}
+.port.pub{background:var(--pub-bg);color:var(--pub)}
+.detail{position:sticky;top:16px}
+.detail h3{margin:0;font-size:16px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 10px;margin:12px 0;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0}
+.events{display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.events .t{color:var(--muted);font-family:var(--mono);font-size:11.5px;margin-right:6px}
+.cards-s{display:none}
+.svc-card{background:var(--panel2);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.svc-card .top2{display:flex;align-items:center;gap:8px}
+.svc-card .sub2{color:var(--muted);font-size:12px;margin:4px 0 6px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:10px}
+.timers{margin-top:14px}
+@media (max-width:1100px){.split{grid-template-columns:1fr}.detail{position:static}}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  .side{display:none}
+  main{padding:14px 14px 96px}
+  .top h1{font-size:19px}
+  .counts2{grid-template-columns:1fr 1fr;gap:10px}
+  .v{font-size:20px}
+  .table-wrap{display:none}.cards-s{display:block}
+  .hide-s{display:none}
+  .tabs{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--panel);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;z-index:5}
+  .tabs a{display:flex;flex-direction:column;align-items:center;font-size:10.5px;color:var(--muted);gap:2px;padding:4px 6px}
+  .tabs a.on{color:var(--info)}
+  .tabs .ic{font-size:17px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="logo">SD</span>SmartDevOps</div>
+    <nav class="nav">
+      <a href="#"><span class="ic">◉</span>Overview</a>
+      <a class="on" href="#"><span class="ic">⚙</span>Services<span class="n">2</span></a>
+      <a href="#"><span class="ic">▤</span>Databases</a>
+      <a href="#"><span class="ic">▣</span>Apps</a>
+      <a href="#"><span class="ic">⇄</span>Network</a>
+      <a href="#"><span class="ic">≡</span>Logs</a>
+    </nav>
+    <div class="foot">Read-only · mock 02<br>Synthetic data</div>
+  </aside>
+  <main>
+    <div class="top">
+      <h1>Services</h1>
+      <span class="host">pi-demo</span>
+      <span class="spacer"></span>
+      <span class="fresh"><span class="dot"></span>Snapshot 2 min ago</span>
+      <button class="btn">↻ Refresh</button>
+      <button class="btn" data-act="theme" title="Light or dark">◐</button>
+    </div>
+
+    <section class="counts2">
+      <div class="card"><div class="k">Running</div><div class="v">31</div><div class="note">9 yours · 22 system</div></div>
+      <div class="card"><div class="k">Failed</div><div class="v bad">1</div><div class="note">collector</div></div>
+      <div class="card"><div class="k">Restarts 24 h</div><div class="v warn">3</div><div class="note">all door-monitor</div></div>
+      <div class="card"><div class="k">Timers</div><div class="v">13</div><div class="note">next: autodeploy in 1 min</div></div>
+    </section>
+
+    <div class="toolbar">
+      <button class="chip on" data-filter="all">All</button>
+      <button class="chip" data-filter="problem">Problems</button>
+      <button class="chip" data-filter="yours">Yours</button>
+      <button class="chip" data-filter="system">System</button>
+      <button class="chip" data-filter="lan">Listens on LAN</button>
+      <input class="search" placeholder="Filter by name" aria-label="Filter by name" id="q">
+    </div>
+
+    <div class="split">
+      <div class="card">
+        <div class="table-wrap">
+          <table class="svc"><thead><tr><th></th><th>Service</th><th>State</th><th>Since</th><th>Restarts</th><th>Memory</th><th>Listens on</th></tr></thead><tbody id="rows"></tbody></table>
+        </div>
+        <div class="cards-s" id="cards"></div>
+        <div class="legend"><span class="port">localhost</span><span class="port tail">tailnet</span><span class="port lan">every interface (LAN)</span><span class="port pub">public (funnel)</span></div>
+      </div>
+      <aside class="card detail" id="detail"></aside>
+    </div>
+
+    <section class="card timers">
+      <div class="area-h"><h2>Timers and scheduled jobs</h2><span class="pill p-mute">13 timers · 12 cron lines</span></div>
+      <div class="rows" id="timers"></div>
+      <p class="note">Cron lines of your user are counted only, because reading them needs root. Their runs and errors appear on Logs (S6).</p>
+    </section>
+  </main>
+</div>
+<nav class="tabs">
+  <a href="#"><span class="ic">◉</span>Overview</a>
+  <a class="on" href="#"><span class="ic">⚙</span>Services</a>
+  <a href="#"><span class="ic">▣</span>Apps</a>
+  <a href="#"><span class="ic">⇄</span>Network</a>
+  <a href="#"><span class="ic">⋯</span>More</a>
+</nav>
+
+<script>
+// name, description, yours, state, since, restarts 24 h, restarts since boot, memory, listens [[label, scope]], runs as, restart policy, last exit
+const S = [
+  ['heatpump-api', 'Heat pump API', true, 'running', '6 d 18 h', 0, 0, '142 MB', [['127.0.0.1:7100','lo'],['funnel :443','pub']], 'appuser', 'on-failure', '—'],
+  ['heatpump-db-server', 'Heat pump DB server', true, 'running', '6 d 18 h', 0, 0, '38 MB', [['*:7200','lan']], 'appuser', 'always', '—'],
+  ['door-monitor', 'Door monitor', true, 'running', '2 h 11 min', 3, 9, '41 MB', [], 'appuser', 'on-failure', 'exit 1 at 06:04'],
+  ['ebusd', 'eBUS daemon', true, 'running', '6 d 18 h', 0, 0, '6 MB', [['*:7300','lan'],['*:7301','lan']], 'ebusd', 'on-failure', '—'],
+  ['dmcockpit', 'DMCockpit', true, 'running', '2 h 40 min', 0, 4, '96 MB', [['127.0.0.1:7400','lo'],['tailnet :9401','tail']], 'dmcockpit', 'on-failure', '—'],
+  ['grades-dashboard', 'Grades dashboard', true, 'running', '12 d', 0, 0, '58 MB', [['127.0.0.1:7500','lo'],['funnel :9500','pub'],['tailnet :9501','tail']], 'appuser', 'on-failure', '—'],
+  ['mimika', 'Mimika backup server', true, 'running', '41 d', 0, 0, '22 MB', [['127.0.0.1:7600','lo'],['funnel :9600','pub']], 'appuser', 'on-failure', '—'],
+  ['smartdevops', 'SmartDevOps', true, 'running', '1 h 05 min', 0, 0, '24 MB', [['127.0.0.1:7700','lo'],['tailnet :9700','tail']], 'smartdevops', 'on-failure', '—'],
+  ['collector', 'Heat pump collector', true, 'failed', '07:40', 0, 0, '—', [], 'appuser', 'no (timer)', 'exit 1 at 07:40'],
+  ['tailscaled', 'Tailscale', false, 'running', '6 d 18 h', 0, 0, '64 MB', [['tailnet','tail']], 'root', 'on-failure', '—'],
+  ['cloudflared', 'Cloudflare Tunnel', false, 'running', '6 d 18 h', 0, 0, '29 MB', [['127.0.0.1:7800','lo']], 'root', 'on-failure', '—'],
+  ['smbd', 'Samba file sharing', false, 'running', '6 d 18 h', 0, 0, '18 MB', [['*:139','lan'],['*:445','lan']], 'root', 'on-failure', '—'],
+  ['xrdp', 'Remote desktop (RDP)', false, 'running', '6 d 18 h', 0, 0, '9 MB', [['*:3389','lan']], 'root', 'on-failure', '—'],
+  ['wayvnc', 'Remote desktop (VNC)', false, 'running', '6 d 18 h', 0, 0, '15 MB', [['*:5900','lan']], 'appuser', 'always', '—'],
+  ['ssh', 'OpenSSH', false, 'running', '6 d 18 h', 0, 0, '7 MB', [['*:22','lan']], 'root', 'on-failure', '—'],
+  ['exim4', 'Mail transport (local only)', false, 'running', '6 d 18 h', 0, 0, '5 MB', [['127.0.0.1:25','lo']], 'mail', 'no', '—'],
+];
+const T = [
+  ['heatpump-autodeploy.timer', 'every 2 min', 'in 1 min', 'ok'],
+  ['heatpump-collector.timer', 'every 10 min', 'in 4 min', 'bad'],
+  ['dmcockpit-backup.timer', 'daily 03:00', 'in 18 h', 'ok'],
+  ['smartdevops-backup.timer', 'daily 03:10', 'in 18 h', 'ok'],
+  ['apt-daily.timer', 'daily', 'in 9 h', 'ok'],
+];
+const rows = document.getElementById('rows'), cards = document.getElementById('cards'), detail = document.getElementById('detail');
+let filter = 'all', q = '', sel = 'door-monitor';
+const scopeCls = {lo:'port', tail:'port tail', lan:'port lan', pub:'port pub'};
+const stateCls = s => s === 'failed' ? 'bad' : 'ok';
+function match(s){
+  if (q && !s[0].includes(q) && !s[1].toLowerCase().includes(q)) return false;
+  if (filter === 'problem') return s[3] === 'failed' || s[5] > 0;
+  if (filter === 'yours') return s[2];
+  if (filter === 'system') return !s[2];
+  if (filter === 'lan') return s[8].some(p => p[1] === 'lan');
+  return true;
+}
+const ports = p => p.length ? p.map(([l,c]) => `<span class="${scopeCls[c]}">${l}</span>`).join('') : '<span class="later">—</span>';
+const statePill = s => s[3]==='failed' ? '<span class="pill p-bad">failed</span>' : s[5] ? `<span class="pill p-warn">${s[5]} restarts</span>` : '<span class="pill p-ok">running</span>';
+function draw(){
+  const list = S.filter(match);
+  rows.innerHTML = list.map(s => `<tr data-sel="${s[0]}" class="${s[0]===sel?'sel':''}">
+    <td><span class="s ${stateCls(s[3])}"></span></td>
+    <td><div class="nm">${s[0]}</div><div class="desc">${s[1]}${s[2]?'':' · system'}</div></td>
+    <td>${s[3]==='failed'?'<span class="pill p-bad">failed</span>':'<span class="pill p-ok">running</span>'}</td>
+    <td class="mono">${s[4]}</td>
+    <td>${s[5]?`<span class="pill p-warn">${s[5]} in 24 h</span>`:`<span class="later">${s[6]} since boot</span>`}</td>
+    <td class="mono">${s[7]}</td>
+    <td><div class="ports">${ports(s[8])}</div></td></tr>`).join('');
+  cards.innerHTML = list.map(s => `<div class="svc-card"><div class="top2"><span class="s ${stateCls(s[3])}"></span><b>${s[0]}</b><span style="margin-left:auto">${statePill(s)}</span></div>
+    <div class="sub2">${s[1]} · since ${s[4]} · ${s[7]}</div><div class="ports">${ports(s[8])}</div></div>`).join('');
+  const s = S.find(x => x[0] === sel) || list[0];
+  detail.innerHTML = `<div class="area-h"><span class="s ${stateCls(s[3])}"></span><h3>${s[0]}</h3><span class="pill ${s[2]?'p-info':'p-mute'}" style="margin-left:auto">${s[2]?'yours':'system'}</span></div>
+    <div class="note">${s[1]}</div>
+    <dl class="kv"><dt>State</dt><dd>${s[3]} since ${s[4]}</dd><dt>Runs as</dt><dd class="mono">${s[9]}</dd><dt>Restart policy</dt><dd>${s[10]}</dd>
+    <dt>Restarts</dt><dd>${s[5]} in 24 h · ${s[6]} since boot</dd><dt>Last exit</dt><dd>${s[11]}</dd><dt>Memory</dt><dd>${s[7]} (peak 61 MB)</dd>
+    <dt>Listens on</dt><dd><div class="ports">${ports(s[8])}</div></dd><dt>Unit file</dt><dd class="mono">/etc/systemd/system/${s[0]}.service</dd></dl>
+    <div class="k" style="margin-bottom:6px">Recent state changes</div>
+    <div class="events">${s[5]?'<div><span class="t">06:04</span>exited (code 1), restarted after 5 s</div><div><span class="t">04:51</span>exited (code 1), restarted after 5 s</div><div><span class="t">02:30</span>exited (code 1), restarted after 5 s</div>':'<div><span class="t">26 Nov 14:09</span>started at boot</div>'}</div>
+    <p class="note">Error lines from its log arrive with S6. Settings that may hold secrets (environment, command line) are never read.</p>`;
+}
+document.getElementById('timers').innerHTML = T.map(t => `<div class="row"><span class="s ${t[3]}"></span><span class="nm">${t[0]}</span><span class="r"><span class="meta hide-s">${t[1]}</span><span class="pill ${t[3]==='bad'?'p-bad':'p-mute'}">${t[3]==='bad'?'last run failed':'next '+t[2]}</span></span></div>`).join('');
+document.addEventListener('click', e => {
+  const f = e.target.closest('[data-filter]'); if (f){ filter = f.dataset.filter; document.querySelectorAll('[data-filter]').forEach(c => c.classList.toggle('on', c === f)); draw(); }
+  const r = e.target.closest('[data-sel]'); if (r){ sel = r.dataset.sel; draw(); }
+  if (e.target.closest('[data-act="theme"]')){ const el = document.documentElement; el.dataset.theme = el.dataset.theme === 'light' ? '' : 'light'; }
+});
+document.getElementById('q').addEventListener('input', e => { q = e.target.value.toLowerCase(); draw(); });
+draw();
+</script>
+</body>
+</html>

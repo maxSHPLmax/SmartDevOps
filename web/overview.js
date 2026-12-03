@@ -181,6 +181,7 @@ async function load() {
 
 export const overview = {
   title: 'Overview',
+  subtitle: 'health of the Pi and what needs a look',
   async render(v) {
     view = v;
     els.refresh().hidden = false;

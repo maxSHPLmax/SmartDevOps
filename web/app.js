@@ -4,22 +4,30 @@ import { pages } from './pages.js';
 
 const view = document.getElementById('view');
 const title = document.getElementById('title');
+const crumb = document.getElementById('crumb');
+const subtitle = document.getElementById('subtitle');
 let current = null;
 
-function pageFromHash() {
-  const name = (location.hash.replace(/^#\/?/, '') || 'overview').split('/')[0];
-  return pages[name] ? name : 'overview';
+// '#/services/timers' -> ['services', 'timers']
+function route() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  const name = pages[parts[0]] ? parts[0] : 'overview';
+  return [name, parts[1] || ''];
 }
 
 async function show() {
-  const name = pageFromHash();
+  const [name, sub] = route();
   const page = pages[name];
   for (const a of document.querySelectorAll('[data-page]')) a.classList.toggle('on', a.dataset.page === name);
   title.textContent = page.title;
+  subtitle.textContent = page.subtitle || '';
+  crumb.textContent = `SmartDevOps · ${page.title}`;
+  document.title = `${page.title} · SmartDevOps`;
+  if (current === page && page.route) { page.route(sub); return; }   // same page, other tab: no reload
   if (current && current.leave) current.leave();
   current = page;
   view.replaceChildren();
-  await page.render(view);
+  await page.render(view, sub);
 }
 
 const actions = {

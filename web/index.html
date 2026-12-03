@@ -12,39 +12,32 @@
 </head>
 <body>
 <div class="app">
-  <aside class="side">
-    <div class="brand"><span class="logo">SD</span>SmartDevOps</div>
-    <nav class="nav" id="nav">
-      <a href="#/" data-page="overview"><span class="ic">◉</span>Overview</a>
-      <a href="#/services" data-page="services"><span class="ic">⚙</span>Services</a>
-      <a href="#/databases" data-page="databases"><span class="ic">▤</span>Databases</a>
-      <a href="#/apps" data-page="apps"><span class="ic">▣</span>Apps</a>
-      <a href="#/network" data-page="network"><span class="ic">⇄</span>Network</a>
-      <a href="#/logs" data-page="logs"><span class="ic">≡</span>Logs</a>
-    </nav>
-    <div class="foot">Read-only<br><span id="version"></span><br><button class="linkbtn" data-act="signout">Sign out</button></div>
-  </aside>
+  <header class="topbar">
+    <a class="brand" href="#/"><span class="logo">SD</span><span class="brand-t">SmartDevOps</span></a>
+    <span class="host" id="host" hidden></span>
+    <span class="spacer"></span>
+    <span class="fresh" id="fresh" hidden><span class="dot" id="fresh-dot"></span><span id="fresh-text"></span></span>
+    <button class="btn" data-act="refresh" id="refresh" hidden>↻ Refresh</button>
+    <button class="btn ico" data-act="theme" title="Light or dark" aria-label="Light or dark">◐</button>
+    <button class="btn" data-act="signout" title="Sign out">Sign out</button>
+  </header>
+
+  <nav class="rail" id="nav" aria-label="Pages">
+    <a href="#/" data-page="overview"><span class="ic">▦</span>Overview</a>
+    <a href="#/services" data-page="services"><span class="ic">⚙</span>Services</a>
+    <a href="#/databases" data-page="databases" class="hide-s"><span class="ic">⛁</span>Databases</a>
+    <a href="#/apps" data-page="apps"><span class="ic">▣</span>Apps</a>
+    <a href="#/network" data-page="network"><span class="ic">⇄</span>Network</a>
+    <a href="#/logs" data-page="logs" class="hide-s"><span class="ic">≣</span>Logs</a>
+    <a href="#/more" data-page="more" class="only-s"><span class="ic">⋯</span>More</a>
+    <div class="rail-foot hide-s">Read-only<br><span id="version"></span></div>
+  </nav>
 
   <main>
-    <div class="top">
-      <h1 id="title">Overview</h1>
-      <span class="host" id="host" hidden></span>
-      <span class="spacer"></span>
-      <span class="fresh" id="fresh" hidden><span class="dot" id="fresh-dot"></span><span id="fresh-text"></span></span>
-      <button class="btn" data-act="refresh" id="refresh" hidden>↻ Refresh</button>
-      <button class="btn" data-act="theme" title="Light or dark" aria-label="Light or dark">◐</button>
-      <button class="btn only-s" data-act="signout" aria-label="Sign out">⎋</button>
-    </div>
+    <div class="crumb" id="crumb"></div>
+    <div class="head"><h1 id="title">Overview</h1><span class="sub" id="subtitle"></span></div>
     <div id="view" aria-live="polite"></div>
   </main>
 </div>
-
-<nav class="tabs" id="tabs">
-  <a href="#/" data-page="overview"><span class="ic">◉</span>Overview</a>
-  <a href="#/services" data-page="services"><span class="ic">⚙</span>Services</a>
-  <a href="#/apps" data-page="apps"><span class="ic">▣</span>Apps</a>
-  <a href="#/network" data-page="network"><span class="ic">⇄</span>Network</a>
-  <a href="#/more" data-page="more"><span class="ic">⋯</span>More</a>
-</nav>
 </body>
 </html>

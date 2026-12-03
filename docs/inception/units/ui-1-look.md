@@ -37,3 +37,5 @@ New data or API changes; pages of S3 to S6 (they use the new components when bui
 
 ## Open questions
 (Claude Code writes here when the brief has a gap and does not decide it.)
+
+- **Q-UI1-1 (open, for the owner):** the Ports tab is built from each unit's `listens` in `/api/services`. That data has no process name (the column in mock 03) and leaves out sockets whose owner is not a known service unit. Showing them needs a server change: pass `process` and the sockets without a unit from `ports.json` through `/api/services`. Not done in UI-1 (front end only). Suggested as a small follow-up in S5 (network) or a fix unit.

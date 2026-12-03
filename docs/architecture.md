@@ -81,7 +81,20 @@ API: `GET /api/services` (snapshot with units, timers, cron counts, ports file s
 
 ## Front end (`web/`)
 
-One page shell (`index.html`) and a sign-in page, ES modules without a build step: `app.js` (navigation by hash, theme, sign-out, delegated `data-act` clicks), `api.js`, `dom.js` (elements built without `innerHTML`), `pages.js` (page registry; each unit replaces its placeholder), `util.js` (shared formatting), `overview.js` (S1: banner, six health cards with inline SVG sparklines, "Needs a look", the Services tile and placeholder tiles for S3 to S6; polls every 60 s), `services.js` (S2, mock 02: counts, filter chips, name filter, table with port chips coloured by scope, detail panel, timers; cards instead of the table under 760 px), `app.css` (from mocks 01 and 02). Sidebar on wide screens, bottom tab bar under 760 px, light and dark theme kept in `localStorage`.
+One page shell (`index.html`) and a sign-in page, ES modules without a build step. The look is DMCockpit's look A (mock 03, D30, unit UI-1): top bar (logo, host, snapshot age, Refresh, theme, sign-out), an icon rail with labels that becomes the bottom bar under 760 px, light grey or dark page with white or dark panels, 13 px text. Dark by default; the theme choice is kept in `localStorage` (`sdo-theme`).
+
+| Module | Role |
+|---|---|
+| `app.js` | Navigation by hash, with an optional tab part (`#/services/timers`); a page with `route()` switches tabs without reloading its data. Theme, sign-out, delegated `data-act` clicks. |
+| `api.js`, `dom.js`, `util.js` | JSON calls; elements built without `innerHTML`; shared formatting. |
+| `table.js` | Data table: header with separators, fixed layout with ellipsis, a Columns menu (show or hide; the first column always shown; Reset), widths by dragging a header edge, order by dragging a header. Kept per table in `localStorage` under `sdo.cols.<table>` (hidden, order, widths). Its own delegated listeners use `data-tbl`, `data-colcheck` and `data-grip`; Escape closes the menu. |
+| `tabs.js` | View buttons (`data-act="view"`) and folder tabs with counts and a "!" mark; tabs are links, so Back and reload keep them. |
+| `pages.js` | Page registry; each unit replaces its placeholder. |
+| `overview.js` | S1: banner, six health cards with inline SVG sparklines, "Needs a look", Services tile, placeholder tiles for S3 to S6; polls every 60 s. |
+| `services.js` | S2: KPI tiles; view buttons All services, Problems, Yours, System; tabs Services (table and detail panel), Timers and cron, Ports (one row per listening socket of a known service, with the `tailscale serve` port that publishes it). Memory and Runs as are hidden by default. Cards instead of tables under 760 px. |
+| `app.css` | Tokens and components of mock 03. |
+
+`tests/test_frontend.py` checks that no HTML file has an inline handler, inline script or style attribute, and that no script parses HTML (`innerHTML` and the like) or sets `on*` properties.
 
 ## Security summary
 

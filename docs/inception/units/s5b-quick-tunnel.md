@@ -47,3 +47,5 @@ Changing the tunnel or `cloudflared`; calling the `trycloudflare.com` address; r
 
 ## Open questions
 (Claude Code writes here when the brief has a gap and does not decide it.)
+
+- **Q-S5b-1** (builder, 3 Dec 2026): the brief lets `collect_apps.py` change the Host row note only. So the app behind a quick tunnel gets no `quick tunnel` tag in the Apps page's Reached at, is not counted as public there, and the Host page's Cloudflare row does not list it under "used by" (a declared route does both, D52). Should the quick tunnel be added to Reached at and "used by" as well? Left as it is.

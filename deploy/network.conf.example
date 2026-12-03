@@ -15,6 +15,9 @@
 # Pi (ssh:// to another machine, http_status:404) is listed as "target not on this Pi".
 # When you change a route in the dashboard, change the line here too.
 #
+# A quick tunnel (`cloudflared tunnel --url http://localhost:<port>`, random *.trycloudflare.com address)
+# needs no line here: the board finds it on its own (D55).
+#
 # Examples (synthetic, replace with your own):
 # route grades.example.org        http://localhost:5001
 # route hooks.example.com/api     http://127.0.0.1:9100

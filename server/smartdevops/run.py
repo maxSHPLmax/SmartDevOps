@@ -76,6 +76,10 @@ HELPER_ALLOWED: dict[str, Spec] = {
     "serve-status": Spec(("/usr/bin/tailscale", "serve", "status", "--json"), timeout=10.0),
     # S5 (D53): established TCP connections with their owning process (no extra arguments).
     "established": Spec(("/usr/bin/ss", "-tnpH", "state", "established"), timeout=10.0),
+    # S5b (D55): the start command of cloudflared.service (only a quick tunnel's --url is kept) and its
+    # journal since boot (only the last *.trycloudflare.com address is kept).
+    "quick-tunnel-cmd": Spec(("/usr/bin/systemctl", "show", "-p", "ExecStart", "--value", "cloudflared.service")),
+    "quick-tunnel-log": Spec(("/usr/bin/journalctl", "-u", "cloudflared.service", "-b", "-o", "cat", "--no-pager", "-n", "2000"), timeout=15.0),
     # S4 apps helper (D41): the loaded services, then one property only: the working folder.
     "helper-service-units": Spec(("/usr/bin/systemctl", "list-units", "--type=service", "--all", "--plain", "--no-legend", "--no-pager")),
     "workdirs": Spec(("/usr/bin/systemctl", "show", "--property=Id,WorkingDirectory"), extra=(UNIT_NAME,), max_extra=100, timeout=20.0),

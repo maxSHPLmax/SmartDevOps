@@ -22,6 +22,6 @@ One row per decision or delivered unit, appended at the end. IDs are never reuse
 | D16 | 3 Dec 2026 | History: current state plus trends of disk, memory, CPU temperature, restarts per service and database size, sampled every 5 minutes and kept 30 days, written to the backup stick rather than the SD card where possible. |
 | D17 | 3 Dec 2026 | Alerts: not in the first release; considered after S1 to S6. |
 | D18 | 3 Dec 2026 | Mock 01 (shell and overview) approved by the owner ("Overview looks good"). |
-| D19 | 3 Dec 2026 | Reserved: build record of unit S0. |
 | D20 | 3 Dec 2026 | Reserved: build record of unit S1. |
 | D21 | 3 Dec 2026 | Sign-in is by password (salted hash, lock-out, secure session cookie), on top of tailnet-only access. Not by Tailscale identity alone. |
+| D19 | 3 Dec 2026 | Build record S0 (foundation): store with migrations, password sign-in with lock-out, security headers, masking, allow-listed command runner, web shell from mock 01, hardened systemd units, install and check scripts, daily backup. 40 unit tests pass on Windows (Python 3.12). Not verified on the Pi yet. Branch `unit/s0-foundation`. |

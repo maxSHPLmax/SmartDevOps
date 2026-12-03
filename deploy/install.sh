@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Install or update SmartDevOps on the Pi (Debian with systemd and Python 3.11+).
+# Run as root from a checkout:
+#   sudo bash deploy/install.sh --backup-dir /mnt/backup/smartdevops --serve-port 8446
+# Safe to run again: it updates code and units and keeps the data, the env file and the password.
+# --dry-run prints what it would do. It never touches another app's files, units or serve entries,
+# and it never uses `tailscale funnel`.
+set -euo pipefail
+
+BACKUP_DIR=""
+SERVE_PORT="8446"
+DRY=0
+START=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --backup-dir) BACKUP_DIR="${2:?--backup-dir needs a path}"; shift 2 ;;
+    --serve-port) SERVE_PORT="${2:?--serve-port needs a number}"; shift 2 ;;
+    --no-serve) SERVE_PORT=""; shift ;;
+    --dry-run) DRY=1; shift ;;
+    --no-start) START=0; shift ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(dirname "$HERE")"
+APP=/opt/smartdevops
+DATA=/var/lib/smartdevops
+ETC="${SDO_ETC:-/etc/smartdevops}"
+UNITS=/etc/systemd/system
+BIN=/usr/local/bin/smartdevops-set-password
+
+say() { echo "==> $*"; }
+run() { if [ "$DRY" = 1 ]; then echo "    would run: $*"; else "$@"; fi; }
+
+if [ "$DRY" = 0 ] && [ "$(id -u)" != 0 ]; then echo "Run as root (sudo)." >&2; exit 1; fi
+command -v python3 >/dev/null || { echo "python3 is missing." >&2; exit 1; }
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
+  || { echo "Python 3.11 or newer is needed." >&2; exit 1; }
+[ -d "$REPO/server/smartdevops" ] || { echo "Run this from a SmartDevOps checkout." >&2; exit 1; }
+
+say "Tests on this machine"
+if [ "$DRY" = 0 ]; then
+  (cd "$REPO" && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q) || { echo "Tests failed. Nothing was installed." >&2; exit 1; }
+fi
+
+say "Service user"
+if ! id smartdevops >/dev/null 2>&1; then
+  run useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin smartdevops
+fi
+
+say "Code to $APP"
+run install -d -m 0755 "$APP"
+run rm -rf "$APP/server.new" "$APP/web.new"
+run cp -r "$REPO/server" "$APP/server.new"
+run cp -r "$REPO/web" "$APP/web.new"
+run find "$APP/server.new" -name __pycache__ -type d -prune -exec rm -rf {} +
+COMMIT="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo dev)"
+if [ "$DRY" = 1 ]; then echo "    would write: $APP/server.new/smartdevops/VERSION ($COMMIT)"; else echo "$COMMIT" > "$APP/server.new/smartdevops/VERSION"; fi
+run chown -R root:root "$APP/server.new" "$APP/web.new"
+for d in server web; do
+  if [ "$DRY" = 1 ] || [ -e "$APP/$d" ]; then run rm -rf "$APP/$d.old"; run mv "$APP/$d" "$APP/$d.old"; fi
+  run mv "$APP/$d.new" "$APP/$d"
+done
+
+say "Data directory $DATA (private)"
+run install -d -m 0700 -o smartdevops -g smartdevops "$DATA"
+
+say "Settings $ETC/smartdevops.env"
+run install -d -m 0750 -o root -g smartdevops "$ETC"
+if [ -f "$ETC/smartdevops.env" ]; then
+  echo "    keeping the existing file"
+else
+  run install -m 0640 -o root -g smartdevops "$HERE/smartdevops.env.example" "$ETC/smartdevops.env"
+  [ -n "$BACKUP_DIR" ] && run sed -i "s|^SDO_BACKUP_DIR=.*|SDO_BACKUP_DIR=$BACKUP_DIR|" "$ETC/smartdevops.env"
+fi
+EFFPORT="$(sed -n 's/^SDO_PORT=//p' "$ETC/smartdevops.env" 2>/dev/null | tail -1 | tr -d '[:space:]' || true)"
+EFFPORT="${EFFPORT:-8097}"
+EFFBACKUP="$(sed -n 's/^SDO_BACKUP_DIR=//p' "$ETC/smartdevops.env" 2>/dev/null | tail -1 | tr -d '[:space:]' || true)"
+EFFBACKUP="${EFFBACKUP:-$BACKUP_DIR}"
+
+if [ "$DRY" = 0 ] && ! systemctl is-active --quiet smartdevops 2>/dev/null; then
+  if ss -ltnH "sport = :$EFFPORT" | grep -q .; then
+    echo "Port $EFFPORT is already used by another program. Set SDO_PORT in $ETC/smartdevops.env and run again." >&2
+    exit 1
+  fi
+fi
+
+say "Backup folder"
+if [ -n "$EFFBACKUP" ]; then
+  PARENT="$(dirname "$EFFBACKUP")"
+  if [ "$DRY" = 0 ] && ! mountpoint -q "$PARENT" 2>/dev/null; then
+    echo "    $PARENT is not a mounted drive: the backup folder is not created (the timer will report it)."
+  else
+    run install -d -m 0700 -o smartdevops -g smartdevops "$EFFBACKUP"
+    # The stick's root may be private to another app; give this user traverse (x) only, nothing to read.
+    if [ "$DRY" = 1 ] || ! sudo -u smartdevops test -x "$PARENT"; then
+      if command -v setfacl >/dev/null || [ "$DRY" = 1 ]; then
+        run setfacl -m u:smartdevops:--x "$PARENT"
+      else
+        echo "    setfacl is missing: run 'sudo apt install acl' and this script again, or the backup cannot reach $EFFBACKUP." >&2
+      fi
+    fi
+  fi
+  run install -d -m 0755 "$UNITS/smartdevops-backup.service.d"
+  if [ "$DRY" = 1 ]; then
+    echo "    would write: $UNITS/smartdevops-backup.service.d/backup-dir.conf (ReadWritePaths=-$EFFBACKUP)"
+  else
+    printf '[Service]\nReadWritePaths=-%s\n' "$EFFBACKUP" > "$UNITS/smartdevops-backup.service.d/backup-dir.conf"
+  fi
+else
+  echo "    no backup folder set: the daily backup is not enabled"
+fi
+
+say "systemd units and the set-password command"
+for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer; do
+  run install -m 0644 "$HERE/$f" "$UNITS/$f"
+done
+if [ "$DRY" = 1 ]; then
+  echo "    would write: $BIN"
+else
+  cat > "$BIN" <<WRAP
+#!/usr/bin/env bash
+# Sets the SmartDevOps password (asks twice; signs out every open session).
+set -euo pipefail
+[ "\$(id -u)" = 0 ] || { echo "Run with sudo." >&2; exit 1; }
+set -a; . $ETC/smartdevops.env; set +a
+exec sudo -u smartdevops env SDO_DATA_DIR="\$SDO_DATA_DIR" PYTHONPATH=$APP/server python3 -m smartdevops set-password
+WRAP
+  chmod 0755 "$BIN"
+fi
+run systemctl daemon-reload
+
+if [ "$START" = 1 ]; then
+  say "Start"
+  run systemctl enable smartdevops.service
+  if ! run systemctl restart smartdevops.service; then
+    echo "The service did not start. Previous code is in $APP/server.old and $APP/web.old." >&2
+    exit 1
+  fi
+  [ -n "$EFFBACKUP" ] && run systemctl enable --now smartdevops-backup.timer
+  run rm -rf "$APP/server.old" "$APP/web.old"
+fi
+
+say "Tailscale serve (tailnet only, never funnel)"
+if [ -z "$SERVE_PORT" ]; then
+  echo "    skipped (--no-serve)"
+elif [ "$DRY" = 1 ]; then
+  echo "    would run: tailscale serve --bg --https=$SERVE_PORT http://127.0.0.1:$EFFPORT"
+else
+  STATUS="$(tailscale serve status 2>/dev/null || true)"
+  if printf '%s\n' "$STATUS" | grep -A2 ":$SERVE_PORT " | grep -q "127.0.0.1:$EFFPORT"; then
+    echo "    already serving on :$SERVE_PORT"
+  elif printf '%s\n' "$STATUS" | grep -q ":$SERVE_PORT "; then
+    echo "HTTPS port $SERVE_PORT is used by another serve entry. Run again with --serve-port <free port>." >&2
+    exit 1
+  else
+    tailscale serve --bg --https="$SERVE_PORT" "http://127.0.0.1:$EFFPORT"
+  fi
+fi
+
+cat <<MSG
+
+Done ($COMMIT).
+  1. Set the password (first install only):   sudo smartdevops-set-password
+  2. Check:                                     sudo bash $HERE/check.sh
+  3. Open on any of your devices on the tailnet: https://<this Pi's tailnet name>:$SERVE_PORT
+MSG

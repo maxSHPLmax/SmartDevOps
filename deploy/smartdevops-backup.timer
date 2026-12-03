@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily SmartDevOps backup
+
+[Timer]
+OnCalendar=*-*-* 03:10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

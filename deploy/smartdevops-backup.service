@@ -1,0 +1,21 @@
+[Unit]
+Description=SmartDevOps backup of its own store to the backup stick
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=smartdevops
+Group=smartdevops
+EnvironmentFile=/etc/smartdevops/smartdevops.env
+Environment=PYTHONPATH=/opt/smartdevops/server
+ExecStart=/usr/bin/python3 -m smartdevops backup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/smartdevops
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

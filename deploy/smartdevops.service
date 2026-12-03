@@ -1,0 +1,32 @@
+[Unit]
+Description=SmartDevOps (read-only board of this Pi)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=smartdevops
+Group=smartdevops
+EnvironmentFile=/etc/smartdevops/smartdevops.env
+Environment=PYTHONPATH=/opt/smartdevops/server
+Environment=SDO_WEB_DIR=/opt/smartdevops/web
+ExecStart=/usr/bin/python3 -m smartdevops serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/smartdevops
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

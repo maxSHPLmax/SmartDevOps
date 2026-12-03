@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Sign in · SmartDevOps</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<script type="module" src="/static/theme.js"></script>
+<script type="module" src="/static/signin.js"></script>
+</head>
+<body class="signin-page">
+<form class="card signin" id="signin" autocomplete="on">
+  <div class="brand"><span class="logo">SD</span>SmartDevOps</div>
+  <input type="text" name="username" value="owner" autocomplete="username" hidden>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+  <button class="btn primary" type="submit" id="go">Sign in</button>
+  <p class="msg" id="msg" role="alert"></p>
+</form>
+</body>
+</html>

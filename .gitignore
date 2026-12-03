@@ -12,3 +12,5 @@ data/
 Thumbs.db
 .claude/settings.local.json
 .runner/
+.localdata/
+server/smartdevops/VERSION

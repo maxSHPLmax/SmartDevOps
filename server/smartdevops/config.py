@@ -1,0 +1,60 @@
+"""Settings from the environment (the env file on the Pi). No secrets live here."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Config:
+    host: str = "127.0.0.1"
+    port: int = 8097
+    data_dir: Path = Path("/var/lib/smartdevops")
+    backup_dir: str = ""
+    backup_keep: int = 14
+    secure_cookie: bool = True
+    web_dir: Path = Path(__file__).resolve().parents[2] / "web"
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "smartdevops.sqlite3"
+
+
+def _int(env: dict, key: str, default: int) -> int:
+    raw = env.get(key, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ConfigError("%s must be a whole number" % key) from exc
+
+
+def load(env: dict | None = None) -> Config:
+    env = dict(os.environ if env is None else env)
+    host = env.get("SDO_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    if host not in LOOPBACK:
+        # Hard rule: private access only. The tailnet reaches the app through `tailscale serve`.
+        raise ConfigError("SDO_HOST must be a loopback address (127.0.0.1 or ::1), got %r" % host)
+    port = _int(env, "SDO_PORT", 8097)
+    if not 1 <= port <= 65535:
+        raise ConfigError("SDO_PORT is out of range")
+    kw = dict(
+        host=host,
+        port=port,
+        data_dir=Path(env.get("SDO_DATA_DIR", "").strip() or "/var/lib/smartdevops"),
+        backup_dir=env.get("SDO_BACKUP_DIR", "").strip(),
+        backup_keep=max(1, _int(env, "SDO_BACKUP_KEEP", 14)),
+        secure_cookie=env.get("SDO_SECURE_COOKIE", "1").strip() != "0",
+    )
+    web = env.get("SDO_WEB_DIR", "").strip()
+    if web:
+        kw["web_dir"] = Path(web)
+    return Config(**kw)

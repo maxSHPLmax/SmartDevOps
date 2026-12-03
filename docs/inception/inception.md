@@ -109,7 +109,7 @@ Mock order: the shell and the overview page first, then one page per area.
 | A read right that is too broad (Docker group, root) turns a read-only board into a way to control the Pi. | A3, Q4: own user, least rights, allow-listed commands without a shell. |
 | A secret shown on the page or stored in a snapshot. | A6, hard rule in `CLAUDE.md`, a test that fails on unmasked values in fixtures. |
 | A unit file on the Pi keeps a token in an inline `Environment=` line, so reading a unit's environment (for example `systemctl show`) would expose it. | Never read the environment of a unit; read only named, non-secret properties (allow-list), and mask anyway (A6). |
-| Two apps are published to the internet through Tailscale Funnel; a mistake there is the biggest exposure on the Pi. | The board marks every funnel entry as public, in its own colour, on the overview. |
+| Three apps are published to the internet through Tailscale Funnel, and a Cloudflare Tunnel runs; a mistake there is the biggest exposure on the Pi. | The board marks every funnel entry as public, in its own colour, on the overview. |
 | This repository is public on GitHub. | No real host names, addresses, ports, users or paths in any committed file (hard rule in `CLAUDE.md`). |
 | The board slows down the Pi (SD card writes, frequent polling). | Snapshots every few minutes, small history, write to the external drive where possible **[TBD]**. |
 

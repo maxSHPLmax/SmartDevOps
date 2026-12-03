@@ -56,12 +56,28 @@ h1{font-size:18px;margin:0;font-weight:600}
 .kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
 .kpi .v.bad{color:var(--bad)}.kpi .v.warn{color:var(--warn)}
 .kpi .s{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line2);margin-bottom:10px}
-.tabs a{padding:7px 12px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
-.tabs a.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
-.tabs a em{font-style:normal;font-size:11px;background:var(--soft);border:1px solid var(--line);border-radius:3px;padding:0 5px;margin-left:5px;color:var(--muted)}
-.tabs a em.w{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;align-items:start}
+.views{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.vbtn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 9px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.vbtn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.vbtn b{margin-left:5px;font-weight:600;color:var(--muted)}
+.tabs{display:flex;gap:4px;padding-left:8px;position:relative;z-index:1}
+.tabs a{display:flex;align-items:center;gap:6px;padding:6px 14px;color:var(--muted);text-decoration:none;cursor:pointer;white-space:nowrap;
+  border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;background:var(--soft);margin-bottom:-1px}
+.tabs a.on{color:var(--ink);font-weight:600;background:var(--surface);border-color:var(--line2);padding-bottom:7px}
+.tabs a em{font-style:normal;font-size:11.5px;color:var(--muted);font-weight:400}
+.tabs a em.w{color:var(--warn);font-weight:600}
+.tabs a .ex{color:var(--warn);font-weight:700}
+.tabbody{background:var(--surface);border:1px solid var(--line2);border-radius:0 var(--r-card) var(--r-card) var(--r-card);padding:0}
+.tbar{display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.tbar .sp{flex:1}
+.colsel{position:relative}
+.colmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line2);border-radius:4px;padding:6px 0;min-width:190px;z-index:5;display:none}
+.colmenu.on{display:block}
+.colmenu label{display:flex;gap:8px;align-items:center;padding:3px 12px;color:var(--ink);font-size:12.5px;cursor:pointer}
+.colmenu label:hover{background:var(--soft)}
+.colmenu .sep{border-top:1px solid var(--line);margin:5px 0}
+.colmenu .reset{padding:3px 12px;color:var(--accent);font-size:12px;cursor:pointer}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;align-items:start;padding:0 12px 12px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
 .ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
 .ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
@@ -71,7 +87,13 @@ h1{font-size:18px;margin:0;font-weight:600}
 .chip b{margin-left:4px}
 .search{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 8px;font:inherit;font-size:12.5px;width:180px;margin-left:auto}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
-th{text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:5px 8px;border-bottom:1px solid var(--line2);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th{position:relative;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line2);border-top:1px solid var(--line);border-right:1px solid var(--line);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+th:last-child{border-right:0}
+th .grip{position:absolute;right:-1px;top:0;bottom:0;width:7px;cursor:col-resize}
+th .grip:hover,th .grip.drag{background:var(--accent);opacity:.5}
+th[draggable]{cursor:grab}
+th.over{box-shadow:inset 2px 0 0 var(--accent)}
+.tablebox{border:1px solid var(--line);border-radius:4px;overflow:hidden}
 td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}
 tr.sel td{background:var(--accent-soft)!important;box-shadow:inset 0 0 0 0 var(--accent)}
@@ -105,7 +127,9 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .phone .kpis{grid-template-columns:1fr 1fr}
 .phone .kpi:last-child{display:none}
 .phone .layout{grid-template-columns:minmax(0,1fr)}
-.phone .tabs{overflow-x:auto}
+.phone .tabs{overflow-x:auto;padding-left:0}
+.phone .layout{padding:0 0 8px}.phone .tablebox{border:0}
+.phone .colsel{display:none}
 .phone .search{width:100%;margin-left:0}
 .phone table{display:none}.phone .mlist{display:block}
 .phone .host{display:none}
@@ -153,38 +177,54 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       <div class="kpi"><div class="k">Listen on LAN</div><div class="v">3</div><div class="s">ports open to every interface</div></div>
     </section>
 
+    <div class="views">
+      <button class="vbtn on">All services<b>48</b></button><button class="vbtn">Problems<b>2</b></button>
+      <button class="vbtn">Yours<b>8</b></button><button class="vbtn">System<b>40</b></button>
+    </div>
     <div class="tabs">
-      <a data-tab="svc" class="on">Services<em class="w">2</em></a>
+      <a data-tab="svc" class="on"><span class="ex">!</span>Services<em class="w">2</em></a>
       <a data-tab="tim">Timers and cron<em>16</em></a>
       <a data-tab="ports">Ports<em>23</em></a>
     </div>
-
+    <div class="tabbody">
     <!-- Services tab -->
     <div class="view on" id="v-svc">
+      <div class="tbar"><span>Read 12:09 · read-only, nothing here changes the Pi.</span><span class="sp"></span>
+        <input class="search" placeholder="Filter by name" style="margin-left:0">
+        <button class="btn">Refresh</button>
+        <span class="colsel"><button class="btn" id="colbtn">Columns ▾</button>
+          <div class="colmenu" id="colmenu">
+            <label><input type="checkbox" checked disabled> Service</label>
+            <label><input type="checkbox" data-col="desc" checked> Description</label>
+            <label><input type="checkbox" data-col="state" checked> State</label>
+            <label><input type="checkbox" data-col="since" checked> Since</label>
+            <label><input type="checkbox" data-col="restarts" checked> Restarts 24 h</label>
+            <label><input type="checkbox" data-col="mem"> Memory</label>
+            <label><input type="checkbox" data-col="user"> Runs as</label>
+            <label><input type="checkbox" data-col="listens" checked> Listens on</label>
+            <div class="sep"></div><div class="reset" id="colreset">Reset columns and widths</div>
+          </div></span>
+      </div>
     <div class="layout">
-      <div class="panel">
-        <div class="filters">
-          <button class="chip on">All<b>48</b></button><button class="chip">Problems<b>2</b></button>
-          <button class="chip">Yours<b>8</b></button><button class="chip">System<b>40</b></button>
-          <input class="search" placeholder="Filter by name">
-        </div>
-        <table>
-          <colgroup><col style="width:20%"><col style="width:22%"><col style="width:10%"><col style="width:11%"><col style="width:8%"><col style="width:29%"></colgroup>
-          <thead><tr><th>Service ▾</th><th>Description</th><th>State</th><th class="num">Since</th><th class="num">Restarts</th><th>Listens on</th></tr></thead>
+      <div>
+        <div class="tablebox">
+        <table id="svc">
+          <colgroup><col data-c="name" style="width:20%"><col data-c="desc" style="width:22%"><col data-c="state" style="width:10%"><col data-c="since" style="width:11%"><col data-c="restarts" style="width:8%"><col data-c="mem" style="width:9%"><col data-c="user" style="width:10%"><col data-c="listens" style="width:29%"></colgroup>
+          <thead><tr><th data-c="name">Service ▾</th><th data-c="desc">Description</th><th data-c="state">State</th><th data-c="since" class="num">Since</th><th data-c="restarts" class="num">Restarts</th><th data-c="mem" class="num">Memory</th><th data-c="user">Runs as</th><th data-c="listens">Listens on</th></tr></thead>
           <tbody>
-            <tr><td><b>app-two</b> <span class="badge b-own">yours</span></td><td class="dim">Second app API</td><td><span class="st bad"><i></i>failed</span></td><td class="num mono">2 h</td><td class="num">0</td><td class="dim">—</td></tr>
-            <tr class="sel"><td><b>app-one</b> <span class="badge b-own">yours</span></td><td class="dim">First app web server</td><td><span class="st"><i></i>running</span></td><td class="num mono">1 d 3 h</td><td class="num"><span class="badge b-warn">4</span></td><td><span class="tag t-pub">funnel :9443</span><span class="tag t-loc">127.0.0.1:7101</span></td></tr>
-            <tr><td><b>app-three</b> <span class="badge b-own">yours</span></td><td class="dim">Sync server</td><td><span class="st"><i></i>running</span></td><td class="num mono">3 h 43 min</td><td class="num">0</td><td><span class="tag t-tail">tailnet :7445</span><span class="tag t-loc">127.0.0.1:7201</span></td></tr>
-            <tr><td><b>app-four</b> <span class="badge b-own">yours</span></td><td class="dim">Data REST server</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-lan">*:9500</span></td></tr>
-            <tr><td><b>app-five</b> <span class="badge b-own">yours</span></td><td class="dim">Dashboard (PWA)</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-pub">funnel :9444</span></td></tr>
-            <tr><td><b>app-backup</b> <span class="badge b-own">yours</span></td><td class="dim">Backup server</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-loc">127.0.0.1:7301</span></td></tr>
-            <tr><td><b>smartdevops</b> <span class="badge b-own">yours</span></td><td class="dim">Read-only board of this Pi</td><td><span class="st"><i></i>running</span></td><td class="num mono">12 min</td><td class="num">0</td><td><span class="tag t-tail">tailnet :7446</span></td></tr>
-            <tr><td>avahi-daemon</td><td class="dim">Avahi mDNS/DNS-SD Stack</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-lan">*:5353/udp</span></td></tr>
-            <tr><td>cron</td><td class="dim">Regular background program processing</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td class="dim">—</td></tr>
-            <tr><td>file-share</td><td class="dim">File sharing server</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-lan">*:445</span><span class="tag t-lan">*:139</span></td></tr>
-            <tr><td>ssh</td><td class="dim">OpenBSD Secure Shell server</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-lan">*:22</span></td></tr>
-            <tr><td>tailscaled</td><td class="dim">Tailscale node agent</td><td><span class="st"><i></i>running</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td><span class="tag t-tail">100.64.0.7:41641</span></td></tr>
-            <tr><td>sound-restore</td><td class="dim">Save/Restore Sound Card State</td><td><span class="st mute"><i></i>exited</span></td><td class="num mono">6 d 22 h</td><td class="num">0</td><td class="dim">—</td></tr>
+            <tr><td data-c="name"><b>app-two</b> <span class="badge b-own">yours</span></td><td data-c="desc" class="dim">Second app API</td><td data-c="state"><span class="st bad"><i></i>failed</span></td><td data-c="since" class="num mono">2 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">—</td><td data-c="user" class="mono dim">app2</td><td data-c="listens" class="dim">—</td></tr>
+            <tr class="sel"><td data-c="name"><b>app-one</b> <span class="badge b-own">yours</span></td><td data-c="desc" class="dim">First app web server</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">1 d 3 h</td><td data-c="restarts" class="num"><span class="badge b-warn">4</span></td><td data-c="mem" class="num mono">41 MB</td><td data-c="user" class="mono dim">appuser</td><td data-c="listens"><span class="tag t-pub">funnel :9443</span><span class="tag t-loc">127.0.0.1:7101</span></td></tr>
+            <tr><td data-c="name"><b>app-three</b> <span class="badge b-own">yours</span></td><td data-c="desc" class="dim">Sync server</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">3 h 43 min</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">88 MB</td><td data-c="user" class="mono dim">sync</td><td data-c="listens"><span class="tag t-tail">tailnet :7445</span><span class="tag t-loc">127.0.0.1:7201</span></td></tr>
+            <tr><td data-c="name"><b>app-four</b> <span class="badge b-own">yours</span></td><td data-c="desc" class="dim">Data REST server</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">120 MB</td><td data-c="user" class="mono dim">data</td><td data-c="listens"><span class="tag t-lan">*:9500</span></td></tr>
+            <tr><td data-c="name"><b>app-five</b> <span class="badge b-own">yours</span></td><td data-c="desc" class="dim">Dashboard (PWA)</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">35 MB</td><td data-c="user" class="mono dim">dash</td><td data-c="listens"><span class="tag t-pub">funnel :9444</span></td></tr>
+            <tr><td data-c="name"><b>app-backup</b> <span class="badge b-own">yours</span></td><td data-c="desc" class="dim">Backup server</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">22 MB</td><td data-c="user" class="mono dim">backup</td><td data-c="listens"><span class="tag t-loc">127.0.0.1:7301</span></td></tr>
+            <tr><td data-c="name"><b>smartdevops</b> <span class="badge b-own">yours</span></td><td data-c="desc" class="dim">Read-only board of this Pi</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">12 min</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">48 MB</td><td data-c="user" class="mono dim">smartdevops</td><td data-c="listens"><span class="tag t-tail">tailnet :7446</span></td></tr>
+            <tr><td data-c="name">avahi-daemon</td><td data-c="desc" class="dim">Avahi mDNS/DNS-SD Stack</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">3 MB</td><td data-c="user" class="mono dim">avahi</td><td data-c="listens"><span class="tag t-lan">*:5353/udp</span></td></tr>
+            <tr><td data-c="name">cron</td><td data-c="desc" class="dim">Regular background program processing</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">1 MB</td><td data-c="user" class="mono dim">root</td><td data-c="listens" class="dim">—</td></tr>
+            <tr><td data-c="name">file-share</td><td data-c="desc" class="dim">File sharing server</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">14 MB</td><td data-c="user" class="mono dim">root</td><td data-c="listens"><span class="tag t-lan">*:445</span><span class="tag t-lan">*:139</span></td></tr>
+            <tr><td data-c="name">ssh</td><td data-c="desc" class="dim">OpenBSD Secure Shell server</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">6 MB</td><td data-c="user" class="mono dim">root</td><td data-c="listens"><span class="tag t-lan">*:22</span></td></tr>
+            <tr><td data-c="name">tailscaled</td><td data-c="desc" class="dim">Tailscale node agent</td><td data-c="state"><span class="st"><i></i>running</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">30 MB</td><td data-c="user" class="mono dim">root</td><td data-c="listens"><span class="tag t-tail">100.64.0.7:41641</span></td></tr>
+            <tr><td data-c="name">sound-restore</td><td data-c="desc" class="dim">Save/Restore Sound Card State</td><td data-c="state"><span class="st mute"><i></i>exited</span></td><td data-c="since" class="num mono">6 d 22 h</td><td data-c="restarts" class="num">0</td><td data-c="mem" class="num mono">—</td><td data-c="user" class="mono dim">root</td><td data-c="listens" class="dim">—</td></tr>
           </tbody>
         </table>
         <div class="mlist">
@@ -194,7 +234,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
           <div class="mrow"><div class="l1"><span class="st"><i></i></span>app-four<span class="r dim">6 d 22 h</span></div><div class="l2">Data REST server · yours</div><span class="tag t-lan">*:9500</span></div>
           <div class="mrow"><div class="l1"><span class="st"><i></i></span>ssh<span class="r dim">6 d 22 h</span></div><div class="l2">OpenBSD Secure Shell server · system</div><span class="tag t-lan">*:22</span></div>
         </div>
-        <div class="foot"><span>Showing 13 of 48</span><span class="sp"></span><span class="tag t-loc">localhost</span><span class="tag t-tail">tailnet</span><span class="tag t-lan">every interface</span><span class="tag t-pub">public</span></div>
+        </div>
+        <div class="foot"><span>Showing 13 of 48 · drag a column edge to resize, drag a header to move it</span><span class="sp"></span><span class="tag t-loc">localhost</span><span class="tag t-tail">tailnet</span><span class="tag t-lan">every interface</span><span class="tag t-pub">public</span></div>
       </div>
       <aside class="panel">
         <div class="ph"><span class="st"><i></i></span>app-one<span class="r"><span class="badge b-own">yours</span></span></div>
@@ -217,8 +258,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
     <!-- Timers tab -->
     <div class="view" id="v-tim">
-      <div class="panel">
-        <div class="ph">Timers<span class="r">16 timers · 5 cron lines (counted, never read)</span></div>
+      <div class="tbar"><span>Read 12:09 · 16 timers · 5 cron lines (counted, never read)</span><span class="sp"></span><button class="btn">Refresh</button><button class="btn">Columns ▾</button></div>
+      <div class="tablebox" style="margin:0 12px 12px">
         <table>
           <colgroup><col style="width:28%"><col style="width:16%"><col style="width:20%"><col style="width:20%"><col style="width:16%"></colgroup>
           <thead><tr><th>Timer</th><th>Result</th><th>Last run</th><th>Next run</th><th>Service</th></tr></thead>
@@ -235,8 +276,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
     <!-- Ports tab -->
     <div class="view" id="v-ports">
-      <div class="panel">
-        <div class="ph">Listening ports<span class="r">from the ports helper, 14 min ago</span></div>
+      <div class="tbar"><span>From the ports helper, 14 min ago</span><span class="sp"></span><button class="btn">Refresh</button><button class="btn">Columns ▾</button></div>
+      <div class="tablebox" style="margin:0 12px 12px">
         <table>
           <colgroup><col style="width:14%"><col style="width:10%"><col style="width:22%"><col style="width:18%"><col style="width:20%"><col style="width:16%"></colgroup>
           <thead><tr><th>Scope</th><th class="num">Port</th><th>Address</th><th>Service</th><th>Published as</th><th>Process</th></tr></thead>
@@ -249,6 +290,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
           </tbody>
         </table>
       </div>
+    </div>
     </div>
   </main>
 </div>
@@ -269,6 +311,47 @@ document.querySelectorAll('[data-tab]').forEach((t) => t.onclick = () => {
 });
 document.querySelectorAll('#v-svc tbody tr').forEach((r) => r.onclick = () => {
   document.querySelectorAll('#v-svc tbody tr').forEach((x) => x.classList.toggle('sel', x === r));
+});
+// Columns: show or hide (saved per table in the real app)
+const tbl = document.getElementById('svc');
+const hidden = new Set(['mem', 'user']);
+function applyCols() {
+  tbl.querySelectorAll('[data-c]').forEach((el) => { el.style.display = hidden.has(el.dataset.c) ? 'none' : ''; });
+}
+applyCols();
+document.getElementById('colbtn').onclick = (e) => { e.stopPropagation(); document.getElementById('colmenu').classList.toggle('on'); };
+document.getElementById('colmenu').onclick = (e) => e.stopPropagation();
+document.addEventListener('click', () => document.getElementById('colmenu').classList.remove('on'));
+document.querySelectorAll('#colmenu [data-col]').forEach((c) => c.onchange = () => {
+  if (c.checked) hidden.delete(c.dataset.col); else hidden.add(c.dataset.col);
+  applyCols();
+});
+document.getElementById('colreset').onclick = () => location.reload();
+// Resize: drag the right edge of a header
+tbl.querySelectorAll('th').forEach((th) => {
+  const g = document.createElement('span'); g.className = 'grip'; th.append(g);
+  g.addEventListener('mousedown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const col = tbl.querySelector('col[data-c="' + th.dataset.c + '"]');
+    const x0 = e.clientX, w0 = th.getBoundingClientRect().width; g.classList.add('drag');
+    const mv = (ev) => { col.style.width = Math.max(50, w0 + ev.clientX - x0) + 'px'; };
+    const up = () => { g.classList.remove('drag'); removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up);
+  });
+  // Move: drag a header onto another
+  th.draggable = true;
+  th.addEventListener('dragstart', (e) => e.dataTransfer.setData('text', th.dataset.c));
+  th.addEventListener('dragover', (e) => { e.preventDefault(); th.classList.add('over'); });
+  th.addEventListener('dragleave', () => th.classList.remove('over'));
+  th.addEventListener('drop', (e) => {
+    e.preventDefault(); th.classList.remove('over');
+    const from = e.dataTransfer.getData('text'), to = th.dataset.c;
+    if (from === to) return;
+    const move = (parent, sel) => { const a = parent.querySelector(sel + '[data-c="' + from + '"]'), b = parent.querySelector(sel + '[data-c="' + to + '"]'); if (a && b) parent.insertBefore(a, b); };
+    move(tbl.querySelector('colgroup'), 'col');
+    move(tbl.querySelector('thead tr'), 'th');
+    tbl.querySelectorAll('tbody tr').forEach((r) => move(r, 'td'));
+  });
 });
 </script>
 </body>

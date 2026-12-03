@@ -49,21 +49,22 @@ function countCard(label, value, note, level = '') {
 }
 
 function restartsCell(u) {
-  if (u.restarts_24h) return h('span', { class: 'pill p-warn', text: `${u.restarts_24h} in 24 h` });
-  return h('span', { class: 'later', text: u.restarts === null || u.restarts === undefined ? '—' : `${u.restarts} since start` });
+  if (u.restarts_24h) return h('span', { class: 'pill p-warn', text: String(u.restarts_24h) });
+  return h('span', { class: 'later', text: '0' });
 }
 
 function table(list) {
+  const mem = list.some((u) => u.memory !== null && u.memory !== undefined);   // the Pi may not account memory per unit
   const body = h('tbody', {}, list.map((u) => h('tr', { 'data-act': 'select', 'data-unit': u.unit, class: u.unit === selected ? 'sel' : '' },
     h('td', {}, h('span', { class: `s ${dotClass(u)}` })),
     h('td', {}, h('div', { class: 'nm', text: u.name }), h('div', { class: 'desc', text: `${u.description}${u.own ? '' : ' · system'}` })),
     h('td', {}, statePill(u)),
     h('td', { class: 'mono', text: since(u.since) }),
     h('td', {}, restartsCell(u)),
-    h('td', { class: 'mono', text: u.memory === null ? '—' : bytes(u.memory) }),
+    mem ? h('td', { class: 'mono', text: u.memory === null ? '—' : bytes(u.memory) }) : null,
     h('td', {}, portChips(u.listens)))));
   return h('div', { class: 'table-wrap' }, h('table', { class: 'svc' },
-    h('thead', {}, h('tr', {}, ['', 'Service', 'State', 'Since', 'Restarts', 'Memory', 'Listens on'].map((t) => h('th', { text: t })))),
+    h('thead', {}, h('tr', {}, ['', 'Service', 'State', 'Since', 'Restarts 24 h', mem ? 'Memory' : null, 'Listens on'].filter((t) => t !== null).map((t) => h('th', { text: t })))),
     body));
 }
 

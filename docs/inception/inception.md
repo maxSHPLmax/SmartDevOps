@@ -117,3 +117,18 @@ Mock order: the shell and the overview page first, then one page per area.
 | Gate | State |
 |---|---|
 | Gate 1: Inception approved | Passed 3 December 2026 (D10) |
+
+## 10. Infrastructure agent (D27, proposed)
+
+Intent: SmartDevOps is also the memory of the Pi for agents. When the owner starts a new app, an agent (Claude Code in that app's repository) can ask what runs on the Pi and how things are done there, and get correct, current answers: free ports, existing services and their users, tailnet and funnel entries, databases and their backups, install conventions (system user, `/opt`, `/var/lib`, hardened unit, `tailscale serve`), known risks.
+
+| Unit | Content (proposed) |
+|---|---|
+| AG-1 | **Infrastructure handbook**: the app writes a Markdown handbook from its latest snapshots (one page per area plus "how to add a new app on this Pi"), served behind sign-in and downloadable. Masked like every other output. Never committed to this public repository. |
+| AG-2 | **Agent access**: a read-only MCP server (or a read-only JSON endpoint with its own token) that an agent in another project can query over the tailnet: inventory, free ports, conventions, the handbook. No write tools. |
+
+| ID | Question |
+|---|---|
+| Q8 | How should agents reach the facts: the handbook only (AG-1), live queries (AG-2), or both in that order? |
+
+Real host data appears only inside the running app (behind sign-in on the tailnet) and in what it serves, never in this repository.

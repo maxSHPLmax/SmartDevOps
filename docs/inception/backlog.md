@@ -10,4 +10,6 @@ Index of proposed and open work. The decision log and the briefs win.
 | S1 overview | Built (D20), deployed (D22) |
 | S2 to S6, OPS-1 | Proposed in `inception.md` section 7, not yet briefed |
 | install.sh: serve entry not created on first install | Open (D22) |
-| Mock 02: Services (S2) | Drawn, waiting for the owner's review |
+| Mock 02: Services (S2) | Approved (D23) |
+| S2 services | Brief proposed: `units/s2-services.md` |
+| AG-1 handbook, AG-2 agent access | Proposed (D27), question Q8 open |

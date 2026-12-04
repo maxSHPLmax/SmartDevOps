@@ -13,3 +13,4 @@ s5b-quick-tunnel
 s5c-tunnel-ready
 s6-logs
 s6b-logs-limits
+s6c-logs-user-unit

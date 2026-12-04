@@ -13,7 +13,8 @@ Index of proposed and open work. The decision log and the briefs win.
 | S5 Network (mock 08, D46 to D53) | Built (D54), deployed |
 | S5b quick tunnel, S5c tunnel state (D55, D57, D59) | Built (D56, D58, D60), deployed and checked on the Pi 4 Dec 2026 |
 | S6 Logs (mock 09, D61 to D69) | Built (D70), deployed and seen on the Pi 4 Dec 2026 |
-| S6b logs line limit and user services (D71, D72) | Brief `units/s6b-logs-limits.md` proposed, build record D73 reserved |
+| S6b logs line limit and user services (D71, D72) | Built (D73), deployed 4 Dec 2026; limit works, user service not named (D74) |
+| S6c user service from `USER_UNIT` (D74) | Brief `units/s6c-logs-user-unit.md` proposed, build record D75 reserved |
 | AG-1 handbook, AG-2 agent access | Proposed (D27); order AG-1 then AG-2 (D29) |
 | OPS-1 runner and board | Proposed (D9) |
 | install.sh: serve entry not created on first install | Open (D22); the step now checks and reports (D28) |

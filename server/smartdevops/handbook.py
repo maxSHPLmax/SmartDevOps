@@ -392,14 +392,17 @@ def _mask_texts(obj: Any) -> Any:
     return obj
 
 
+def gather(store: Store, now: datetime) -> dict:
+    """The latest views the handbook and the agent tools (AG-2) read."""
+    return {"host": collect_host.overview(store, now=now), "services": collect_services.services_view(store, now=now),
+            "databases": collect_databases.databases_view(store, now=now), "apps": collect_apps.apps_view(store, now=now),
+            "network": collect_network.network_view(store, now=now), "logs": collect_logs.logs_view(store, now=now)}
+
+
 def build(store: Store, handbook_file: Path | None = None, now: datetime | None = None) -> dict:
     now = now or utcnow()
-    host_view = collect_host.overview(store, now=now)
-    sv = collect_services.services_view(store, now=now)
-    dbv = collect_databases.databases_view(store, now=now)
-    apv = collect_apps.apps_view(store, now=now)
-    nwv = collect_network.network_view(store, now=now)
-    lgv = collect_logs.logs_view(store, now=now)
+    v = gather(store, now)
+    host_view, sv, dbv, apv, nwv, lgv = v["host"], v["services"], v["databases"], v["apps"], v["network"], v["logs"]
     services, dbs, apps, nw = sv.get("snapshot"), dbv.get("snapshot"), apv.get("snapshot"), nwv.get("snapshot")
     items = attention_items(host_view, sv, dbv, apv, nwv, lgv)
     new_app = [{"p": "How the apps on this Pi are set up today, read from the sections above. Follow it unless there is a reason not to."},

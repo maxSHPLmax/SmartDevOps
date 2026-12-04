@@ -29,6 +29,7 @@ DATA=/var/lib/smartdevops
 ETC="${SDO_ETC:-/etc/smartdevops}"
 UNITS=/etc/systemd/system
 BIN=/usr/local/bin/smartdevops-set-password
+TOKBIN=/usr/local/bin/smartdevops-agent-token
 
 say() { echo "==> $*"; }
 run() { if [ "$DRY" = 1 ]; then echo "    would run: $*"; else "$@"; fi; }
@@ -173,6 +174,20 @@ set -a; . $ETC/smartdevops.env; set +a
 exec sudo -u smartdevops env SDO_DATA_DIR="\$SDO_DATA_DIR" PYTHONPATH=$APP/server python3 -m smartdevops set-password
 WRAP
   chmod 0755 "$BIN"
+fi
+# AG-2 (D88): agent tokens are made and removed only here, as the smartdevops user.
+if [ "$DRY" = 1 ]; then
+  echo "    would write: $TOKBIN"
+else
+  cat > "$TOKBIN" <<WRAP
+#!/usr/bin/env bash
+# SmartDevOps agent tokens (AG-2): add <name> | remove <name> | list. A new token is shown once.
+set -euo pipefail
+[ "\$(id -u)" = 0 ] || { echo "Run with sudo." >&2; exit 1; }
+set -a; . $ETC/smartdevops.env; set +a
+exec sudo -u smartdevops env SDO_DATA_DIR="\$SDO_DATA_DIR" PYTHONPATH=$APP/server python3 -m smartdevops agent-token "\$@"
+WRAP
+  chmod 0755 "$TOKBIN"
 fi
 run systemctl daemon-reload
 

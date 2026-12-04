@@ -247,6 +247,19 @@ pre.logtext{font-family:var(--mono);font-size:11.5px;line-height:1.4;margin:0 12
 .hbt th{color:var(--muted);font-weight:600;background:var(--soft);white-space:nowrap}
 .hbt tbody th{background:none}
 .hbt code{white-space:nowrap}
+/* agent access (AG-2) */
+.agcols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0 12px;padding:0 12px 12px}
+.agbox{border:1px solid var(--line);border-radius:var(--r-ctl);margin:0 0 12px}
+.agbox .ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.agbox .ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.agsteps{margin:0;padding:8px 12px 4px 30px;font-size:12.5px}.agsteps li{margin:6px 0;line-height:1.5}
+.agwarn{margin:4px 12px 12px;padding:7px 10px;border-radius:var(--r-ctl);background:var(--warn-soft);color:var(--warn);font-size:12.5px}
+.agt{width:100%;border-collapse:collapse;font-size:12.5px}
+.agt th{text-align:left;color:var(--muted);font-weight:600;background:var(--soft);padding:5px 10px;border-bottom:1px solid var(--line2)}
+.agt td{padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.agt .num{text-align:right}
+.agt td.mono{white-space:nowrap}
+.agsteps .cmd{margin:4px 0 2px}
 
 /* sign-in */
 .signin-page{display:grid;place-items:center;min-height:100vh;padding:16px}
@@ -291,5 +304,6 @@ pre.logtext{font-family:var(--mono);font-size:11.5px;line-height:1.4;margin:0 12
   .tocsel{display:block;width:100%;margin:0 0 8px;border:1px solid var(--line2);border-radius:var(--r-ctl);padding:6px 8px;background:var(--surface);color:var(--ink);font:inherit}
   .doc{padding:4px 10px 14px;border:0}
   .privacy{margin:0 0 10px}
+  .agcols{grid-template-columns:minmax(0,1fr);padding:0 0 8px}
   .tbar>span:first-child{width:100%}
 }

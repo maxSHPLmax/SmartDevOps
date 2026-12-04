@@ -1,6 +1,6 @@
 # Unit S5c: Cloudflare tunnel state from cloudflared's /ready
 
-**Status: draft, waiting for the owner's "please implement"** (D59, 4 Dec 2026)
+**Status: approved for build** (owner: "Please implement", 4 Dec 2026; D59)
 
 Depends on: S5 and S5b (merged into `main`)
 Kind: collector and front end (small); no helper change, no new allow-list entry

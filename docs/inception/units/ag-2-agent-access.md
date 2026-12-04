@@ -57,3 +57,8 @@ Write tools; MCP resources and prompts; streaming answers; sessions; a public en
 
 ## Open questions
 (Claude Code writes here when the brief has a gap and does not decide it.)
+
+**Q-AG2-1 (4 Dec 2026, builder, before writing code).** Rules 1 and 2 assume the `initialize` handshake. The current MCP specification (revision 2026-07-28, read at build time) removed `initialize`. In that revision every POST must carry `MCP-Protocol-Version` (otherwise 400, error -32020) and a matching `_meta` version. Tool results need `resultType: "complete"`. A server that does not support the requested version answers 400 with `UnsupportedProtocolVersionError` (-32022), listing the versions it supports. Earlier revisions (2025-03-26, 2025-06-18, 2025-11-25) keep `initialize`. Which revision today's Claude Code uses first is not known from the repository. Options:
+- (A) Build rules 1 and 2 as written for 2025-03-26, 2025-06-18 and 2025-11-25. Answer a 2026-07-28 request with 400 `UnsupportedProtocolVersionError` listing those three, so a client can fall back. Check with the real Claude Code on the PC (acceptance criterion 11) and add 2026-07-28 later if it does not fall back.
+- (B) Also implement 2026-07-28 now (no handshake, header and `_meta` checks, `resultType`). This needs the full 2026-07-28 schema, which was only partly read.
+Not decided by the builder.

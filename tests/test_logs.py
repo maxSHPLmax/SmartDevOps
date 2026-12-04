@@ -92,7 +92,7 @@ class AllowListTests(unittest.TestCase):
         argv = self.r.argv_for("logs-all")
         self.assertEqual(argv[0], "/usr/bin/journalctl")
         self.assertIn("--priority=warning", argv)
-        self.assertIn("--output-fields=PRIORITY,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT", argv)
+        self.assertIn("--output-fields=PRIORITY,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,USER_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT", argv)
         with self.assertRaises(run.CommandNotAllowed):
             self.r.argv_for("logs-all", ["--unit=app-one.service"])
 
@@ -226,6 +226,76 @@ class S6bUserUnitTests(unittest.TestCase):
             metrics = {m for (m,) in conn.execute("SELECT metric FROM sample WHERE metric LIKE 'logs:%'")}
             conn.close()
             self.assertIn("logs:err:user@1000.service/app-five-vnc.service", metrics)
+        finally:
+            tmp.cleanup()
+
+
+def mline(t, msg, fields, cursor, prio=3):
+    """A journal line in the layout journalctl -o json gives for the user manager (seen on a Pi, names invented)."""
+    d = {"__CURSOR": cursor, "__REALTIME_TIMESTAMP": str(us(t)), "__MONOTONIC_TIMESTAMP": "1", "_BOOT_ID": "b0",
+         "__SEQNUM": "1", "__SEQNUM_ID": "s0", "PRIORITY": str(prio), "_SYSTEMD_UNIT": "user@1000.service",
+         "SYSLOG_IDENTIFIER": "systemd", "MESSAGE": msg}
+    d.update(fields)
+    return json.dumps(d)
+
+
+class S6cUserUnitTests(unittest.TestCase):
+    """D74: the user manager names the unit it reports on in USER_UNIT."""
+
+    def parse(self, *lines):
+        return lh.parse_journal(chr(10).join(lines))
+
+    def test_seven_fields_in_both_entries(self):
+        r = run.Runner(run.LOGS_ALLOWED, lambda a, t: (0, b"", b""))
+        want = "--output-fields=PRIORITY,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,USER_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT"
+        self.assertIn(want, r.argv_for("logs-all"))
+        self.assertIn(want, r.argv_for("logs-unit", ["--unit=app-one.service"]))
+
+    def test_manager_lines_use_user_unit(self):
+        recs = self.parse(
+            mline(NOW, "Failed to start app-five-vnc.service - remote screen.", {"USER_UNIT": "app-five-vnc.service"}, "a"),
+            mline(NOW, "app-five-vnc.service: Failed with result 'exit-code'.",
+                  {"_SYSTEMD_USER_UNIT": "init.scope", "USER_UNIT": "app-five-vnc.service"}, "b", prio=4))
+        self.assertEqual([r["user_unit"] for r in recs], ["app-five-vnc.service", "app-five-vnc.service"])
+
+    def test_own_line_of_the_service_wins(self):
+        recs = self.parse(
+            mline(NOW, "cannot open display", {"_SYSTEMD_USER_UNIT": "app-five-vnc.service"}, "a"),
+            mline(NOW, "cannot open display", {"_SYSTEMD_USER_UNIT": "app-five-vnc.service", "USER_UNIT": "other.service"}, "b"))
+        self.assertEqual([r["user_unit"] for r in recs], ["app-five-vnc.service", "app-five-vnc.service"])
+
+    def test_other_unit_types_and_bad_values(self):
+        recs = self.parse(
+            mline(NOW, "x", {"USER_UNIT": "app-five-sync.timer"}, "a"),
+            mline(NOW, "x", {"USER_UNIT": "not a unit"}, "b"),
+            mline(NOW, "x", {"_SYSTEMD_USER_UNIT": "init.scope", "USER_UNIT": "init.scope"}, "c"),
+            mline(NOW, "x", {"USER_UNIT": "-x.service"}, "d"))
+        self.assertEqual([r["user_unit"] for r in recs], ["app-five-sync.timer", None, None, None])
+        sysline = json.loads(jline(NOW, 3, "app-one.service", "x"))
+        sysline["USER_UNIT"] = "app-five-vnc.service"
+        self.assertIsNone(lh.parse_journal(json.dumps(sysline))[0]["user_unit"])
+
+    def test_two_messages_two_groups_one_service_row(self):
+        lines = []
+        for i in range(10):
+            t = NOW - timedelta(seconds=35 * i)
+            lines.append(mline(t, "Failed to start app-five-vnc.service - remote screen.",
+                               {"_SYSTEMD_USER_UNIT": "init.scope", "USER_UNIT": "app-five-vnc.service"}, "s%d" % i))
+            lines.append(mline(t, "app-five-vnc.service: Failed with result 'exit-code'.",
+                               {"_SYSTEMD_USER_UNIT": "init.scope", "USER_UNIT": "app-five-vnc.service"}, "r%d" % i, prio=4))
+        groups = lh.group(lh.entries(lh.parse_journal(chr(10).join(lines)), set()))
+        self.assertEqual(sorted((g["level"], g["count"], g["user_unit"]) for g in groups),
+                         [("err", 10, "app-five-vnc.service"), ("warn", 10, "app-five-vnc.service")])
+        tmp = support.TempDir()
+        try:
+            store = Store(tmp.path / "s.sqlite3")
+            store.setup()
+            f = tmp.path / "logs.json"
+            f.write_text(json.dumps({"written_at": iso(NOW), "groups": groups, "limit": [], "errors": []}), encoding="utf-8")
+            cl.LogsCollector(store, logs_file=f, now=lambda: NOW).run_once()
+            rows = cl.logs_view(store, now=NOW)["snapshot"]["by_service"]
+            self.assertEqual([(r["unit"], r["user_unit"], r["e24"], r["w24"]) for r in rows],
+                             [("user@1000.service", "app-five-vnc.service", 10, 10)])
         finally:
             tmp.cleanup()
 

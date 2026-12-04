@@ -19,6 +19,8 @@ const TABS = ['messages', 'services'];
 const KIND = { own: 'your app', host: 'host', system: 'system', smartdevops: 'smartdevops' };
 
 const short = (u) => (u || '').replace(/\.service$/, '');
+// D72: a user service shows under its user manager, e.g. 'user@1000 · app-five-vnc'.
+const name = (g) => (g.user_unit ? `${short(g.unit)} · ${short(g.user_unit)}` : short(g.unit));
 const lvTag = (g) => h('span', { class: `lv ${g.level}`, text: g.level === 'err' ? 'error' : 'warning' });
 const today = (iso) => iso && new Date(iso).toDateString() === new Date().toDateString();
 const when = (iso) => (iso ? localTime(iso, !today(iso)) : '?');
@@ -45,7 +47,7 @@ function matches(g) {
   if (filter === 'sys' && g.kind === 'own') return false;
   if (search) {
     const s = search.toLowerCase();
-    return `${g.unit} ${g.app || ''} ${g.message}`.toLowerCase().includes(s);
+    return `${name(g)} ${g.app || ''} ${g.message}`.toLowerCase().includes(s);
   }
   return true;
 }
@@ -55,7 +57,7 @@ function matches(g) {
 const MSG_COLUMNS = [
   { key: 'last', label: 'Last seen', width: 110, cls: 'mono', always: true, cell: (g) => when(g.last_seen) },
   { key: 'level', label: 'Level', width: 80, cell: lvTag },
-  { key: 'unit', label: 'Service', width: 190, cell: (g) => (g.kind === 'own' ? h('b', { text: short(g.unit) }) : short(g.unit)) },
+  { key: 'unit', label: 'Service', width: 190, cell: (g) => (g.kind === 'own' ? h('b', { text: name(g) }) : name(g)) },
   { key: 'n', label: 'Times', width: 64, num: true, cell: (g) => h('b', { text: String(g.n24) }) },
   { key: 'message', label: 'Message', width: 560, cls: 'mono',
     cell: (g) => h('span', { title: g.message }, g.new ? h('span', { class: 'pill p-info lnew', text: 'new' }) : null, g.message) },
@@ -74,6 +76,7 @@ function bars(values, cls) {
 }
 
 function command(g) {
+  if (g.user_unit) return `journalctl _SYSTEMD_USER_UNIT=${g.user_unit} --since "-24h" -p warning`;
   return g.unit === 'kernel' ? 'journalctl -k --since "-24h" -p warning'
     : `journalctl -u ${g.unit} --since "-24h"${g.kind === 'own' ? '' : ' -p warning'}`;
 }
@@ -83,7 +86,7 @@ function detail(g) {
   const kv = (k, v) => [h('dt', { text: k }), h('dd', {}, v === null || v === undefined || v === '' ? '—' : v)];
   return h('aside', { class: 'panel detail' },
     h('button', { class: 'btn back', type: 'button', 'data-act': 'back' }, '‹ Messages'),
-    h('div', { class: 'ph' }, lvTag(g), h('h3', { text: short(g.unit) }),
+    h('div', { class: 'ph' }, lvTag(g), h('h3', { text: name(g) }),
       h('span', { class: 'r' }, g.kind === 'own' ? h('a', { href: '#/apps', text: `app ${g.app || short(g.unit)}` }) : h('span', { class: 'dim', text: KIND[g.kind] || g.kind }))),
     h('dl', { class: 'kv' },
       kv('Times', h('span', {}, h('b', { text: String(g.n24) }), ` in 24 h · ${g.n7} in 7 d`)),
@@ -109,7 +112,7 @@ function messagesTab(snap) {
   if (!selected || !list.some((g) => g.id === selected)) selected = (list[0] || {}).id || null;
   const helper = snap.helper || {};
   const errs = [...(helper.errors || [])];
-  if ((helper.truncated || []).length) errs.push(`cut at the size limit: ${helper.truncated.join(', ')}`);
+  const limit = helper.limit || helper.truncated || [];
   const searchBox = h('input', { class: 'search', type: 'search', placeholder: 'Filter messages', value: search, 'aria-label': 'Filter messages' });
   searchBox.addEventListener('input', () => { search = searchBox.value; drawKeepFocus(); });
   return [
@@ -117,12 +120,13 @@ function messagesTab(snap) {
       h('span', { text: `Read ${helper.written_at ? localTime(helper.written_at) : '?'} · last 24 h · warning and above, plus error lines of your apps · masked before storing` }),
       h('span', { class: 'spacer' }), searchBox, columnsButton('logs-msg')),
     errs.length ? h('p', { class: 'pad warn', text: `Logs helper: ${errs.join('; ')}` }) : null,
+    limit.length ? h('p', { class: 'pad warn', text: `Line limit reached for ${limit.join(', ')}: counts are a lower bound, older lines were not read.` }) : null,
     !helper.ok && snap.read ? h('p', { class: 'pad warn', text: 'The last logs reading failed; the groups shown are from the reading before.' }) : null,
     live.length ? h('div', { class: `split logs ${opened ? 'open' : ''}` },
       h('div', {},
         dataTable('logs-msg', { columns: MSG_COLUMNS, rows: list, rowKey: (g) => g.id, selected }),
         h('div', { class: 'cards-s' }, list.map((g) => h('div', { class: `mrow ${g.id === selected ? 'sel' : ''}`, 'data-act': 'select', 'data-key': g.id },
-          h('div', { class: 'l1' }, lvTag(g), short(g.unit), g.new ? h('span', { class: 'pill p-info', text: 'new' }) : null,
+          h('div', { class: 'l1' }, lvTag(g), name(g), g.new ? h('span', { class: 'pill p-info', text: 'new' }) : null,
             h('span', { class: 'r dim mono', text: `${when(g.last_seen)} · ×${g.n24}` })),
           h('div', { class: 'l2 mono wrap', text: g.message })))),
         list.length ? null : h('p', { class: 'note pad', text: 'Nothing matches.' }),
@@ -136,7 +140,7 @@ function messagesTab(snap) {
 
 const count = (n, cls) => (n ? h('b', { class: cls, text: String(n) }) : h('span', { class: 'dim', text: '0' }));
 const SVC_COLUMNS = [
-  { key: 'unit', label: 'Service', width: 200, always: true, cell: (u) => h('b', { text: short(u.unit) }) },
+  { key: 'unit', label: 'Service', width: 220, always: true, cell: (u) => h('b', { text: name(u) }) },
   { key: 'kind', label: 'Kind', width: 100, cell: (u) => KIND[u.kind] || u.kind },
   { key: 'e24', label: 'Errors 24 h', width: 90, num: true, cell: (u) => count(u.e24, 'bad') },
   { key: 'w24', label: 'Warnings 24 h', width: 100, num: true, cell: (u) => count(u.w24, 'warn') },
@@ -153,7 +157,7 @@ function servicesTab(snap) {
     rows.length ? h('div', { class: 'pad' },
       dataTable('logs-svc', { columns: SVC_COLUMNS, rows }),
       h('div', { class: 'cards-s' }, rows.map((u) => h('div', { class: 'mrow' },
-        h('div', { class: 'l1' }, short(u.unit), h('span', { class: 'r dim', text: KIND[u.kind] || u.kind })),
+        h('div', { class: 'l1' }, name(u), h('span', { class: 'r dim', text: KIND[u.kind] || u.kind })),
         h('div', { class: 'l2', text: `${u.e24} errors · ${u.w24} warnings in 24 h · ${u.e7} errors in 7 d` })))),
       h('div', { class: 'tfoot' }, h('span', { text: 'Services with nothing at warning or above in 7 days are not listed.' })))
       : h('div', { class: 'pad' }, h('p', { class: 'note', text: 'No service logged an error or warning in 7 days.' })),
@@ -174,15 +178,16 @@ function draw() {
   const c = data.counts;
   setLogsBadge(c.error_groups);
   const sysErr = snap.groups.filter((g) => g.n24 && g.level === 'err' && g.kind !== 'own');
+  const least = (c.limit || []).length ? 'at least · ' : '';
   const perDay = c.errors_per_day || [];
   const mean = perDay.length ? Math.round(perDay.slice(0, 6).reduce((a, b) => a + b, 0) / 6) : 0;
   view.append(...[
     h('section', { class: 'kpis' },
-      kpi('Errors 24 h', c.errors, `${c.error_groups} kind${c.error_groups === 1 ? '' : 's'} · ${c.error_units} service${c.error_units === 1 ? '' : 's'}`, c.errors ? 'bad' : ''),
-      kpi('Warnings 24 h', c.warnings, `${c.warning_groups} kind${c.warning_groups === 1 ? '' : 's'} · ${c.warning_units} service${c.warning_units === 1 ? '' : 's'}`, c.warnings ? 'warn' : ''),
+      kpi('Errors 24 h', c.errors, `${least}${c.error_groups} kind${c.error_groups === 1 ? '' : 's'} · ${c.error_units} service${c.error_units === 1 ? '' : 's'}`, c.errors ? 'bad' : ''),
+      kpi('Warnings 24 h', c.warnings, `${least}${c.warning_groups} kind${c.warning_groups === 1 ? '' : 's'} · ${c.warning_units} service${c.warning_units === 1 ? '' : 's'}`, c.warnings ? 'warn' : ''),
       kpi('Your apps', c.own_apps_with_errors.length, c.own_apps_with_errors.join(', ') || 'no errors', '',
         h('span', { class: 'of', text: ` of ${c.own_apps} with errors` })),
-      kpi('System', c.system_errors, sysErr.length ? `${short(sysErr[0].unit)}: ${sysErr[0].message}` : 'no system errors', c.system_errors ? 'bad' : ''),
+      kpi('System', c.system_errors, sysErr.length ? `${name(sysErr[0])}: ${sysErr[0].message}` : 'no system errors', c.system_errors ? 'bad' : ''),
       kpi('Errors per day, 7 d', perDay.length ? perDay[perDay.length - 1] : 0, `last 24 h · mean before ${mean}`, '', spark(perDay, 'err', 20))),
     tab === 'messages' ? viewButtons([
       { key: 'all', label: 'All', count: c.groups },

@@ -54,7 +54,9 @@ def _hour_time(key: str) -> datetime | None:
         return None
 
 
-def kind_of(unit: str, own: set[str]) -> str:
+def kind_of(unit: str, own: set[str], user_unit: str | None = None) -> str:
+    if user_unit:
+        return "system"           # a user service is never one of your apps (D72)
     if unit in own:
         return "own"
     if unit in HOST_UNITS:
@@ -79,7 +81,8 @@ def merge(old: dict | None, fresh: list[dict] | None, now: datetime, own: set[st
         message = mask_log(str(f.get("message") or ""))
         recent = [str(x) for x in (f.get("recent") or [])]
         if g is None:
-            groups[gid] = {"id": gid, "unit": str(f.get("unit") or "other"), "level": "err" if f.get("level") == "err" else "warn",
+            uu = f.get("user_unit")
+            groups[gid] = {"id": gid, "unit": str(f.get("unit") or "other"), "user_unit": str(uu) if uu else None, "level": "err" if f.get("level") == "err" else "warn",
                            "why": str(f.get("why") or ""), "message": message, "text": text,
                            "first_seen": None if baseline else f.get("first"), "last_seen": f.get("last"),
                            "hours": hours, "recent": recent[:RECENT]}
@@ -96,11 +99,16 @@ def merge(old: dict | None, fresh: list[dict] | None, now: datetime, own: set[st
         g["hours"] = {k: v for k, v in g["hours"].items() if k > cutoff and v > 0}
         if not g["hours"]:
             continue            # not seen for 7 days (D65)
-        g["kind"] = kind_of(g["unit"], own)
+        g["kind"] = kind_of(g["unit"], own, g.get("user_unit"))
         g["app"] = app_of.get(g["unit"])
         out.append(g)
     out.sort(key=lambda g: g.get("last_seen") or "", reverse=True)
     return {"groups": out}
+
+
+def label(g: dict) -> str:
+    """unit, or unit/user unit for a user service (D72)."""
+    return g["unit"] + ("/" + g["user_unit"] if g.get("user_unit") else "")
 
 
 def counts_24h(groups: list[dict], now: datetime) -> dict[tuple[str, str], int]:
@@ -109,7 +117,7 @@ def counts_24h(groups: list[dict], now: datetime) -> dict[tuple[str, str], int]:
     for g in groups:
         n = sum(v for k, v in g["hours"].items() if k >= since)
         if n:
-            out[(g["unit"], g["level"])] = out.get((g["unit"], g["level"]), 0) + n
+            out[(label(g), g["level"])] = out.get((label(g), g["level"]), 0) + n
     return out
 
 
@@ -145,10 +153,11 @@ class LogsCollector:
             ok = isinstance(data.get("groups"), list)
             return {"ok": ok, "groups": data["groups"] if ok else None, "written_at": data["written_at"],
                     "age_s": int((self.now() - written).total_seconds()) if written else None,
-                    "lines": int(data.get("lines") or 0), "truncated": [str(x) for x in data.get("truncated") or []],
+                    "lines": int(data.get("lines") or 0),
+                    "limit": [str(x) for x in (data.get("limit") or []) + (data.get("truncated") or [])],
                     "errors": [str(x) for x in data.get("errors") or []]}
         except (OSError, ValueError, KeyError, TypeError):
-            return {"ok": False, "groups": None, "written_at": None, "age_s": None, "lines": 0, "truncated": [],
+            return {"ok": False, "groups": None, "written_at": None, "age_s": None, "lines": 0, "limit": [],
                     "errors": ["logs file missing or unreadable"]}
 
     def collect(self, old: dict | None) -> dict:
@@ -166,7 +175,7 @@ class LogsCollector:
             snap = merge(old, [], now, own, app_of) if old else {"groups": []}
         snap["own_units"] = sorted(own)
         snap["own_apps"] = sorted({app_of[u] for u in own})
-        snap["helper"] = {k: helper[k] for k in ("ok", "written_at", "age_s", "lines", "truncated", "errors")}
+        snap["helper"] = {k: helper[k] for k in ("ok", "written_at", "age_s", "lines", "limit", "errors")}
         snap["read"] = bool(helper["ok"] or (old or {}).get("read"))
         return snap
 
@@ -266,7 +275,7 @@ def logs_view(store: Store, now: datetime | None = None) -> dict:
     warns = [g for g in live if g["level"] == "warn"]
     units: dict[str, dict] = {}
     for g in snap["groups"]:
-        u = units.setdefault(g["unit"], {"unit": g["unit"], "kind": g["kind"], "app": g.get("app"), "e24": 0, "w24": 0,
+        u = units.setdefault(label(g), {"unit": g["unit"], "user_unit": g.get("user_unit"), "kind": g["kind"], "app": g.get("app"), "e24": 0, "w24": 0,
                                          "e7": 0, "w7": 0, "hours24": [0] * 24, "last_seen": None})
         u["e24" if g["level"] == "err" else "w24"] += g["n24"]
         u["e7" if g["level"] == "err" else "w7"] += g["n7"]
@@ -287,8 +296,9 @@ def logs_view(store: Store, now: datetime | None = None) -> dict:
             "warnings": sum(g["n24"] for g in warns),
             "error_groups": len(errs),
             "warning_groups": len(warns),
-            "error_units": len({g["unit"] for g in errs}),
-            "warning_units": len({g["unit"] for g in warns}),
+            "error_units": len({label(g) for g in errs}),
+            "warning_units": len({label(g) for g in warns}),
+            "limit": list((snap.get("helper") or {}).get("limit") or []),
             "own": sum(1 for g in live if g["kind"] == "own"),
             "system": sum(1 for g in live if g["kind"] != "own"),
             "system_errors": sum(1 for g in errs if g["kind"] != "own"),

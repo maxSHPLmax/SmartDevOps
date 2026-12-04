@@ -3,6 +3,7 @@ import support  # noqa: F401
 import json
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from smartdevops import collect_logs as cl
 from smartdevops import config, mask, run
@@ -91,7 +92,7 @@ class AllowListTests(unittest.TestCase):
         argv = self.r.argv_for("logs-all")
         self.assertEqual(argv[0], "/usr/bin/journalctl")
         self.assertIn("--priority=warning", argv)
-        self.assertIn("--output-fields=PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT", argv)
+        self.assertIn("--output-fields=PRIORITY,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT", argv)
         with self.assertRaises(run.CommandNotAllowed):
             self.r.argv_for("logs-all", ["--unit=app-one.service"])
 
@@ -116,6 +117,117 @@ class AllowListTests(unittest.TestCase):
         self.assertEqual(len(res.stdout), len(big))
         r2 = run.Runner(run.ALLOWED, lambda a, t: (0, big, b""))
         self.assertTrue(r2.run("timers").truncated)
+
+
+class S6bLimitTests(unittest.TestCase):
+    """D71: 20000 lines and 16 MiB per call; a call that reaches its limit is named."""
+
+    def test_limits_in_both_entries(self):
+        r = run.Runner(run.LOGS_ALLOWED, lambda a, t: (0, b"", b""))
+        for name, args in (("logs-all", []), ("logs-unit", ["--unit=app-one.service"])):
+            argv = r.argv_for(name, args)
+            self.assertEqual(argv[argv.index("-n") + 1], "20000")
+            self.assertEqual(run.LOGS_ALLOWED[name].max_output, 16 * 1024 * 1024)
+        with self.assertRaises(run.CommandNotAllowed):
+            r.argv_for("logs-unit", ["--unit=a.service", "--unit=b.service"])
+
+    def flood(self, n, cut=False):
+        t = NOW - timedelta(hours=1)
+        lines = "\n".join(jline(t + timedelta(seconds=i), 4, "tailscaled.service", "warn %d" % i, cursor="c%d" % i)
+                          for i in range(n)).encode()
+
+        class Big(run.Runner):
+            def run(self, name, args=()):
+                res = super().run(name, args)
+                res.truncated = cut and name == "logs-all"
+                return res
+        return lh.collect(Big(run.LOGS_ALLOWED, lambda a, to: (0, lines if "--priority=warning" in a else b"", b"")),
+                          env_file=Path("none.env"))
+
+    def test_limit_reached_at_exactly_the_line_limit(self):
+        self.assertEqual(self.flood(20000)["limit"], ["all units"])
+        self.assertEqual(self.flood(19999)["limit"], [])
+        self.assertEqual(self.flood(10, cut=True)["limit"], ["all units"])
+
+    def test_view_passes_limit_on(self):
+        tmp = support.TempDir()
+        try:
+            store = Store(tmp.path / "s.sqlite3")
+            store.setup()
+            f = tmp.path / "logs.json"
+            f.write_text(json.dumps({"written_at": iso(NOW), "groups": [], "lines": 20000, "limit": ["all units"], "errors": []}), encoding="utf-8")
+            cl.LogsCollector(store, logs_file=f, now=lambda: NOW).run_once()
+            v = cl.logs_view(store, now=NOW)
+            self.assertEqual(v["counts"]["limit"], ["all units"])
+            self.assertEqual(v["snapshot"]["helper"]["limit"], ["all units"])
+            # an S6 file with the old `truncated` list still shows
+            f.write_text(json.dumps({"written_at": iso(NOW), "groups": [], "truncated": ["app-one.service"], "errors": []}), encoding="utf-8")
+            cl.LogsCollector(store, logs_file=f, now=lambda: NOW).run_once()
+            self.assertEqual(cl.logs_view(store, now=NOW)["counts"]["limit"], ["app-one.service"])
+        finally:
+            tmp.cleanup()
+
+
+def uline(t, unit, user_unit, msg, prio=3, cursor=None):
+    d = json.loads(jline(t, prio, unit, msg, cursor=cursor))
+    if user_unit is not None:
+        d["_SYSTEMD_USER_UNIT"] = user_unit
+    return json.dumps(d)
+
+
+class S6bUserUnitTests(unittest.TestCase):
+    """D72: a user service gets its own group under its user manager."""
+
+    def test_two_user_services_two_groups(self):
+        t = NOW - timedelta(hours=1)
+        text = "\n".join([
+            uline(t, "user@1000.service", "app-five-vnc.service", "Failed with result 'exit-code'.", cursor="a"),
+            uline(t + timedelta(seconds=40), "user@1000.service", "app-five-vnc.service", "Failed with result 'exit-code'.", cursor="b"),
+            uline(t, "user@1000.service", "app-six-sync.service", "Failed with result 'exit-code'.", cursor="c"),
+        ])
+        groups = lh.group(lh.entries(lh.parse_journal(text), set()))
+        self.assertEqual(sorted((g["user_unit"], g["count"]) for g in groups),
+                         [("app-five-vnc.service", 2), ("app-six-sync.service", 1)])
+        self.assertTrue(all(g["unit"] == "user@1000.service" for g in groups))
+
+    def test_bad_or_stray_user_unit_ignored(self):
+        t = NOW
+        recs = lh.parse_journal("\n".join([
+            uline(t, "user@1000.service", "-bad name", "x", cursor="a"),
+            uline(t, "app-one.service", "app-five-vnc.service", "x", cursor="b"),
+            uline(t, "user@1000.service", None, "x", cursor="c"),
+        ]))
+        self.assertEqual([r["user_unit"] for r in recs], [None, None, None])
+
+    def test_collector_and_view(self):
+        tmp = support.TempDir()
+        try:
+            store = Store(tmp.path / "s.sqlite3")
+            store.setup()
+            f = tmp.path / "logs.json"
+            g1 = group("u1", "user@1000.service", "err", {cl.hour_key(NOW): 5}, iso(NOW))
+            g1["user_unit"] = "app-five-vnc.service"
+            g2 = group("u2", "user@1000.service", "warn", {cl.hour_key(NOW): 5}, iso(NOW))
+            g2["user_unit"] = "app-five-vnc.service"
+            g3 = group("u3", "user@1000.service", "err", {cl.hour_key(NOW): 1}, iso(NOW), message="other")
+            g3["user_unit"] = "app-six-sync.service"
+            f.write_text(json.dumps({"written_at": iso(NOW), "groups": [g1, g2, g3], "limit": [], "errors": []}), encoding="utf-8")
+            col = cl.LogsCollector(store, own_units=("user@1000",), logs_file=f, now=lambda: NOW)
+            col.run_once()
+            v = cl.logs_view(store, now=NOW)
+            self.assertTrue(all(g["kind"] == "system" for g in v["snapshot"]["groups"]))   # never one of your apps
+            rows = {(u["unit"], u["user_unit"]): u for u in v["snapshot"]["by_service"]}
+            self.assertEqual(rows[("user@1000.service", "app-five-vnc.service")]["e24"], 5)
+            self.assertEqual(rows[("user@1000.service", "app-five-vnc.service")]["w24"], 5)
+            self.assertEqual(rows[("user@1000.service", "app-six-sync.service")]["e24"], 1)
+            self.assertEqual(v["counts"]["error_units"], 2)
+            self.assertEqual(cl.attention(v), [])
+            conn = store.open()
+            metrics = {m for (m,) in conn.execute("SELECT metric FROM sample WHERE metric LIKE 'logs:%'")}
+            conn.close()
+            self.assertIn("logs:err:user@1000.service/app-five-vnc.service", metrics)
+        finally:
+            tmp.cleanup()
 
 
 class EnvTests(unittest.TestCase):
@@ -210,7 +322,7 @@ class GroupingTests(unittest.TestCase):
         r = lh.parse_journal(line + "\nnot json\n")
         self.assertEqual(len(r), 1)
         self.assertEqual(r[0]["msg"], "hi")
-        self.assertEqual(set(r[0]), {"cursor", "us", "prio", "unit", "msg"})
+        self.assertEqual(set(r[0]), {"cursor", "us", "prio", "unit", "user_unit", "msg"})
 
     def test_collect_dedupes_and_counts(self):
         seen = []

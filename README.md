@@ -92,7 +92,9 @@ route hooks.example.com/api     http://127.0.0.1:9100
 
 The host names in `uses` lines are looked up once per helper run; that is the only name lookup the board makes.
 
-A Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:<port>`, no account, a random `*.trycloudflare.com` address) needs no line in `network.conf`: the ports helper finds it in the start command of `cloudflared.service` and takes the current address from its journal (S5b, D55). It shows as a public entry "quick tunnel" with a warning (no Cloudflare login, no fixed address); a new address after a restart is the same entry. The app behind it is tagged "quick tunnel" in Apps, Reached at, and counts as public there. Of the start command only the `--url` value is kept; a named tunnel's token is never stored.
+A Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:<port>`, no account, a random `*.trycloudflare.com` address) needs no line in `network.conf`: the ports helper finds it in the start command of `cloudflared.service` and takes the current address from its journal (S5b, D55). It shows as a public entry "quick tunnel" with a warning (no Cloudflare login, no fixed address); a new address after a restart is the same entry. The app behind it is tagged "quick tunnel" in Apps, Reached at, and counts as public there.
+
+Whether the Cloudflare tunnel is connected comes from cloudflared itself (S5c, D59): the board finds cloudflared's local metrics port in the listening sockets and asks it `GET /ready` once per reading (only `status` and `readyConnections` are kept). The Host page's Cloudflare row says "tunnel up · N connections to Cloudflare", "tunnel down" (a problem in "Needs a look") or "tunnel state unknown". cloudflared talks QUIC over UDP, so `ss` cannot count its connections. Of the start command only the `--url` value is kept; a named tunnel's token is never stored.
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

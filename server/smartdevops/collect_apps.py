@@ -185,6 +185,16 @@ def http_get(port: int, path: str, timeout: float) -> int:
         conn.close()
 
 
+def tunnel_text(t: dict | None) -> str:
+    """'tunnel up · 1 connection to Cloudflare', 'tunnel down', 'tunnel state unknown'."""
+    if not t or t.get("state") == "unknown":
+        return "tunnel state unknown"
+    if t["state"] == "up":
+        n = t.get("connections") or 0
+        return "tunnel up · %d connection%s to Cloudflare" % (n, "" if n == 1 else "s")
+    return "tunnel down"
+
+
 def check_health(port: int, path: str | None, get=http_get, clock=time.monotonic, now=utcnow) -> dict:
     """Tries the set path, or /api/health, /health, /healthz and / in turn; the first 2xx or 3xx answer wins,
     otherwise the last answer counts. The whole check stays within HEALTH_TIMEOUT."""
@@ -403,7 +413,6 @@ class AppsCollector:
         ports = self.read_ports()
         serve = ports.get("serve") or []
         routes = (ports.get("routes") or {}) if isinstance(ports.get("routes"), dict) else {}
-        conns = ports.get("connections") or []
         rows = []
         for unit, label, kind, pkgs in HOST_SERVICES:
             p = props.get(unit) or {}
@@ -421,12 +430,11 @@ class AppsCollector:
             elif unit == "cloudflared.service":
                 used_by = [a["name"] for a in apps if any(x.get("via") in ("cloudflare", "quick") for x in a["reached"])]
                 n = len(routes.get("items") or [])
-                c = sum(1 for x in conns if x.get("unit") == unit)
                 qt = ports.get("quick_tunnel")
                 quick = "quick tunnel to port %s · " % qt["port"] if isinstance(qt, dict) and qt.get("ok") and qt.get("port") else ""
                 note = (quick + ("%d route%s declared" % (n, "" if n == 1 else "s") if routes.get("declared")
                                  else "no routes declared (network.conf)")
-                        + " · %d connection%s" % (c, "" if c == 1 else "s"))
+                        + " · " + tunnel_text((self._latest("network") or {}).get("tunnel")))
             rows.append({
                 "unit": unit, "name": base(unit), "label": label, "kind": kind,
                 "active": p.get("ActiveState"), "sub": p.get("SubState"),

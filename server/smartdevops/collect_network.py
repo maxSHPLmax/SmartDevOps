@@ -10,6 +10,7 @@ app's health port (D50). It never calls a public URL or an outside service.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import threading
@@ -19,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from .collect_apps import HOST_SERVICES, base, check_health, health_port, http_get
+from .collect_apps import HEALTH_READ, HEALTH_TIMEOUT, HOST_SERVICES, base, check_health, health_port, http_get, tunnel_text  # noqa: F401
 from .mask import mask_obj
 from .ports_helper import LOCAL_NAMES
 from .store import Store, iso, utcnow
@@ -285,6 +286,72 @@ def undeclared_peers(conn_rows: list[dict], uses: list[dict]) -> int:
                 if p["dir"] == "out" and p["address"] not in declared})
 
 
+# ---- Cloudflare tunnel state (D59) ------------------------------------------------------------
+
+CLOUDFLARED = "cloudflared.service"
+LOOPBACK = ("127.0.0.1", "::1")
+
+
+def ready_get(host: str, port: int, timeout: float) -> tuple[int, bytes]:
+    """One GET /ready to cloudflared's metrics server on a loopback address; no redirect followed,
+    at most HEALTH_READ bytes of the body read."""
+    conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    try:
+        conn.request("GET", "/ready", headers={"User-Agent": "smartdevops-health", "Accept": "application/json",
+                                               "Connection": "close"})
+        r = conn.getresponse()
+        return r.status, r.read(HEALTH_READ)
+    finally:
+        conn.close()
+
+
+def _is_cloudflared(s: dict) -> bool:
+    return s.get("unit") == CLOUDFLARED or (not s.get("unit") and s.get("process") == "cloudflared")
+
+
+def metrics_socket(sockets: list[dict]) -> tuple[str, int] | None:
+    """cloudflared's metrics server: its TCP socket on a loopback address, the lowest port if several."""
+    found = sorted((int(s["port"]), s["address"]) for s in sockets
+                   if s.get("proto") == "tcp" and s.get("address") in LOOPBACK and _is_cloudflared(s))
+    return (found[0][1], found[0][0]) if found else None
+
+
+def tunnel_state(sockets: list[dict] | None, get=ready_get, now=utcnow) -> dict:
+    """up, down or unknown from cloudflared's own /ready (D59). Only `status` and `readyConnections`
+    of the answer are used; nothing else of the body is kept."""
+    sockets = sockets or []
+    out = {"state": "unknown", "connections": None, "port": None, "at": iso(now()), "note": None}
+    if not any(_is_cloudflared(s) for s in sockets):
+        out["note"] = "cloudflared not running"
+        return out
+    sock = metrics_socket(sockets)
+    if sock is None:
+        out["note"] = "no metrics port"
+        return out
+    host, port = sock
+    out["port"] = port
+    try:
+        status, body = get(host, port, HEALTH_TIMEOUT)
+    except (OSError, http.client.HTTPException, ValueError):
+        out.update(state="down", note="no answer from the metrics port")
+        return out
+    try:
+        doc = json.loads(body.decode("utf-8", "replace"))
+        ready = doc.get("readyConnections")
+        inner = doc.get("status")
+        if not isinstance(ready, int) or isinstance(ready, bool) or not 0 <= ready <= 1000 or not isinstance(inner, int):
+            raise ValueError
+    except (ValueError, AttributeError):
+        out.update(state="down", note="unexpected answer (HTTP %s)" % status)
+        return out
+    out["connections"] = ready
+    if status == 200 and inner == 200 and ready >= 1:
+        out["state"] = "up"
+    else:
+        out.update(state="down", note="not connected to Cloudflare (HTTP %s)" % status)
+    return out
+
+
 # ---- collector ------------------------------------------------------------------------------
 
 @dataclass
@@ -293,6 +360,7 @@ class NetworkCollector:
     own_units: tuple[str, ...] = ()
     ports_file: Path = Path("/var/lib/smartdevops-ports/ports.json")
     http_get: Callable = http_get
+    ready_get: Callable = ready_get
     now: Callable[[], datetime] = utcnow
     monotonic: Callable[[], float] = time.monotonic
     last_run: float = 0.0
@@ -378,6 +446,7 @@ class NetworkCollector:
             "connections_ok": ports.get("connections") is not None,
             "outside": out_rows,
             "undeclared_peers": undeclared_peers(conn_rows, uses.get("items") or []),
+            "tunnel": tunnel_state(ports.get("sockets"), get=self.ready_get, now=self.now),
             "routes": {"declared": bool(routes.get("declared")), "count": len(routes.get("items") or []),
                        "errors": routes.get("errors") or []},
             "uses_errors": uses.get("errors") or [],
@@ -532,6 +601,10 @@ def attention(view: dict) -> list[dict]:
         if e.get("level") == "bad":
             items.append({"level": "bad", "area": "Network", "title": "%s: %s" % (e.get("app") or e["entry"], e["why"]),
                           "why": e["entry"]})
+    t = snap.get("tunnel") or {}
+    if t.get("state") == "down":
+        items.append({"level": "bad", "area": "Network", "title": "Cloudflare tunnel down",
+                      "why": t.get("note") or "cloudflared runs but is not connected to Cloudflare"})
     for o in snap["outside"]:
         if o["level"] == "warn":
             items.append({"level": "warn", "area": "Network", "title": "%s: %s not seen in 24 h" % (o["app"], o["name"]),

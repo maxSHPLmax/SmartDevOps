@@ -514,7 +514,7 @@ class AppsAndHostTests(unittest.TestCase):
         self.assertEqual(cf[0]["address"], "grades.example.org")
         self.assertTrue(app["public"])
         host = {x["unit"]: x for x in v["snapshot"]["host"]}["cloudflared.service"]
-        self.assertEqual(host["note"], "4 routes declared · 2 connections")
+        self.assertEqual(host["note"], "4 routes declared · tunnel state unknown")
         self.assertEqual(host["used_by"], ["app-three"])
 
 

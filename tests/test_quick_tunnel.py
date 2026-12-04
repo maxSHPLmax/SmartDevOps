@@ -209,7 +209,7 @@ class HostRowTests(unittest.TestCase):
                                    ports_file=ports, http_get=lambda p, path, t: 200, now=lambda: NOW)
             col.run_once()
             host = {x["unit"]: x for x in ca.apps_view(store, now=NOW)["snapshot"]["host"]}["cloudflared.service"]
-            self.assertEqual(host["note"], "quick tunnel to port 7301 · 4 routes declared · 2 connections")
+            self.assertEqual(host["note"], "quick tunnel to port 7301 · 4 routes declared · tunnel state unknown")
         finally:
             tmp.cleanup()
 
@@ -250,7 +250,7 @@ class HostRowTests(unittest.TestCase):
             self.assertFalse(any(p.get("via") == "cloudflare" for p in app["reached"]))      # no routes declared
             host = {x["unit"]: x for x in snap["host"]}
             self.assertEqual(host["cloudflared.service"]["used_by"], ["app-three"])
-            self.assertEqual(host["cloudflared.service"]["note"], "quick tunnel to port 7301 · no routes declared (network.conf) · 2 connections")
+            self.assertEqual(host["cloudflared.service"]["note"], "quick tunnel to port 7301 · no routes declared (network.conf) · tunnel state unknown")
             self.assertNotIn("app-three", host.get("tailscaled.service", {}).get("used_by", []))
             # address not in the journal: still public, with a placeholder
             snap = collect("INF nothing\n")

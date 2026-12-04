@@ -25,6 +25,14 @@ const SCOPE_LABEL = { localhost: 'localhost', tailnet: 'tailnet', lan: 'LAN', in
 const VIA = { funnel: 'in via funnel', tailscale: 'in via Tailscale serve', tunnel: 'in via Cloudflare Tunnel' };
 
 const kindTag = (e) => h('span', { class: `tag ${(KIND[e.kind] || KIND.lan).cls}`, text: (KIND[e.kind] || KIND.lan).label });
+// D59: cloudflared's own /ready, shown on the quick tunnel and route entries.
+function tunnelText(t) {
+  if (!t || t.state === 'unknown') return `state unknown${t && t.note ? ` (${t.note})` : ''}`;
+  if (t.state === 'up') return `up · ${t.connections} connection${t.connections === 1 ? '' : 's'} to Cloudflare`;
+  return `down${t.note ? ` (${t.note})` : ''}`;
+}
+const tunnelCell = (t) => h('span', { class: t && t.state === 'down' ? 'bad' : t && t.state === 'up' ? '' : 'dim', text: tunnelText(t) });
+
 const entryLevel = (e) => e.level || (e.answer && (e.answer.level === 'bad' || e.answer.level === 'warn') ? e.answer.level : null);
 
 function kpi(label, value, note, lvl = '') {
@@ -87,6 +95,7 @@ function entryDetail(e) {
       e.kind !== 'lan' ? kv('Answers', a && a.level ? `${a.status === null || a.status === undefined ? 'no answer' : a.status}${a.ms !== null && a.ms !== undefined ? ` · ${a.ms} ms` : ''} at ${localTime(a.at)} (${a.from || 'GET /'})`
         : a && a.note ? a.note : null) : kv('Answers', 'not checked (LAN ports are only listed)'),
       e.declared ? kv('Declared', `network.conf line ${e.line}`) : null,
+      e.kind === 'quick' || e.kind === 'cloudflare' ? kv('Tunnel', tunnelCell(data.snapshot.tunnel)) : null,
       e.kind === 'quick' ? kv('Address', e.address ? h('span', { class: 'mono', text: e.address }) : 'address not found in the journal') : null,
       kv('First seen', e.first_seen ? `${localTime(e.first_seen, true)}${e.new ? ' · new for 7 days' : ''}` : 'already there at the first S5 reading'),
       e.gone ? kv('Gone', `since ${localTime(e.gone_since, true)}`) : null),

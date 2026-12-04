@@ -57,6 +57,32 @@ def mask_text(text: str) -> str:
     return KV.sub(kv, out)
 
 
+# S6 (D65): extra patterns for free log text.
+JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*")
+EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}\b")
+HEX_RUN = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])")
+B64_RUN = re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{32,}={0,2}")
+
+
+def _b64(m: re.Match) -> str:
+    s = m.group(0)
+    # Only a run that mixes digits with upper and lower case looks like a key; long paths and words stay.
+    if any(c.isdigit() for c in s) and any(c.isupper() for c in s) and any(c.islower() for c in s):
+        return MASK
+    return s
+
+
+def mask_log(text: str) -> str:
+    """mask_text plus JWT-like strings, e-mail addresses, and hex or base64 runs of 32 characters or more."""
+    if not text:
+        return text
+    out = JWT.sub(MASK, text)
+    out = mask_text(out)
+    out = EMAIL.sub(MASK, out)
+    out = HEX_RUN.sub(MASK, out)
+    return B64_RUN.sub(_b64, out)
+
+
 def mask_obj(obj: Any, key: str = "") -> Any:
     """Mask a JSON-like structure: dict keys decide for their values; strings are scanned."""
     if isinstance(obj, dict):

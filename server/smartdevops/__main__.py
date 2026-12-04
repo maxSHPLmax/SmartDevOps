@@ -13,11 +13,20 @@ from .config import ConfigError, load
 from .store import Store
 
 
-def build_app(config, collector=None, services=None, databases=None, apps=None, network=None, start=False):
+def _ts(text) -> float:
+    """'2026-12-04T11:52:00Z' -> seconds, for sorting; 0 when missing."""
+    from datetime import datetime, timezone
+    try:
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def build_app(config, collector=None, services=None, databases=None, apps=None, network=None, logs=None, start=False):
     """Build the app with every unit's routes. Later units hook in here."""
     import os
 
-    from . import collect_apps, collect_databases, collect_host, collect_network, collect_services
+    from . import collect_apps, collect_databases, collect_host, collect_logs, collect_network, collect_services
     from .web import App
 
     store = Store(config.db_path)
@@ -54,13 +63,26 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         network = collect_network.NetworkCollector(store, own_units=config.own_units, ports_file=config.ports_file)
     app.network = network
 
+    # S6: logs (the root logs helper writes the masked groups; the Refresh request file starts it too)
+    if logs is None:
+        logs = collect_logs.LogsCollector(store, own_units=config.own_units, logs_file=config.logs_file)
+    app.logs = logs
+
     def overview_payload():
         data = collect_host.overview(store)
         view = collect_services.services_view(store)
         dbv = collect_databases.databases_view(store)
         apv = collect_apps.apps_view(store)
         nwv = collect_network.network_view(store)
-        extra = collect_network.attention(nwv) + collect_apps.attention(apv) + collect_databases.attention(dbv)
+        lgv = collect_logs.logs_view(store)
+        extra = (collect_network.attention(nwv) + collect_apps.attention(apv) + collect_databases.attention(dbv)
+                 + collect_logs.attention(lgv))
+        if lgv.get("snapshot"):
+            live = [g for g in lgv["snapshot"]["groups"] if g["n24"]]
+            rank = lambda g: (g["level"] != "err", g["kind"] != "own", -(_ts(g.get("last_seen"))))
+            data["logs"] = {"counts": lgv["counts"],
+                            "top": [{k: g.get(k) for k in ("unit", "app", "kind", "level", "message", "n24", "last_seen", "new")}
+                                    for g in sorted(live, key=rank)[:3]]}
         if nwv.get("snapshot"):
             live = [e for e in nwv["snapshot"]["entries"] if not e.get("gone")]
             rank = lambda e: (not e.get("new"), {"public": 0, "lan": 1, "tailnet": 2}.get(e["reach"], 3),
@@ -103,6 +125,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
     app.get("/api/databases", lambda r: (200, collect_databases.databases_view(store)))
     app.get("/api/apps", lambda r: (200, collect_apps.apps_view(store)))
     app.get("/api/network", lambda r: (200, collect_network.network_view(store)))
+    app.get("/api/logs", lambda r: (200, collect_logs.logs_view(store)))
 
     def refresh(_r):
         ran = collector.refresh()
@@ -110,6 +133,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         databases.refresh()
         apps.refresh()
         network.refresh()        # reads the current ports file; the helper's fresh one is picked up when written
+        logs.refresh()           # the same: the logs helper's new file is picked up within a minute
         return 200, {"ran": ran, **overview_payload()}
 
     app.post("/api/refresh", refresh)
@@ -119,6 +143,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         databases.start()
         apps.start()
         network.start()
+        logs.start()
     return app
 
 

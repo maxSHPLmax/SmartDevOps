@@ -1,0 +1,25 @@
+[Unit]
+Description=SmartDevOps logs helper (root, read-only): errors and warnings of the last 24 hours from the journal
+After=local-fs.target systemd-journald.service
+
+[Service]
+Type=oneshot
+User=root
+Group=smartdevops
+Environment=PYTHONPATH=/opt/smartdevops/server
+Environment=SDO_LOGS_DIR=/var/lib/smartdevops-logs
+ExecStart=/usr/bin/python3 -m smartdevops.logs_helper
+StateDirectory=smartdevops-logs
+StateDirectoryMode=0750
+UMask=0027
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX

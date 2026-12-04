@@ -48,3 +48,11 @@ export function fresh(d, warnAfter = 900, badAfter = 3600) {
   document.getElementById('fresh-dot').className = `dot ${age > badAfter ? 'bad' : age > warnAfter ? 'warn' : ''}`;
   document.getElementById('fresh-text').textContent = d && d.taken_at ? `Snapshot ${ago(age)}` : 'No snapshot yet';
 }
+
+// Menu badge on Logs (S6): error groups of the last 24 hours; hidden at 0.
+export function setLogsBadge(n) {
+  const b = document.getElementById('logs-badge');
+  if (!b) return;
+  b.hidden = !n;
+  b.textContent = n ? String(n) : '';
+}

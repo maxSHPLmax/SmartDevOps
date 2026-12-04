@@ -149,7 +149,8 @@ say "systemd units and the set-password command"
 for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer \
          smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path \
          smartdevops-dbs.service smartdevops-dbs.timer smartdevops-dbs.path \
-         smartdevops-apps.service smartdevops-apps.timer smartdevops-apps.path; do
+         smartdevops-apps.service smartdevops-apps.timer smartdevops-apps.path \
+         smartdevops-logs.service smartdevops-logs.timer smartdevops-logs.path; do
   run install -m 0644 "$HERE/$f" "$UNITS/$f"
 done
 if [ "$DRY" = 1 ]; then
@@ -184,6 +185,9 @@ if [ "$START" = 1 ]; then
   # Apps helper (root, read-only, D41): git metadata of each service's folder, hourly and on Refresh.
   run systemctl enable --now smartdevops-apps.timer smartdevops-apps.path
   run systemctl start smartdevops-apps.service || echo "    the apps helper failed once: see journalctl -u smartdevops-apps"
+  # Logs helper (root, read-only, D61): masked errors and warnings from the journal, hourly and on Refresh.
+  run systemctl enable --now smartdevops-logs.timer smartdevops-logs.path
+  run systemctl start smartdevops-logs.service || echo "    the logs helper failed once: see journalctl -u smartdevops-logs"
   run rm -rf "$APP/server.old" "$APP/web.old"
 fi
 

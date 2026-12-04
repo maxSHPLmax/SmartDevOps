@@ -28,6 +28,7 @@ class Spec:
     extra: tuple[str, ...] = ()           # regex for each allowed extra argument, matched in full
     max_extra: int = 0
     timeout: float = 10.0
+    max_output: int = 0                   # bytes of output kept; 0 means MAX_OUTPUT
 
 
 @dataclass
@@ -85,6 +86,18 @@ HELPER_ALLOWED: dict[str, Spec] = {
     "workdirs": Spec(("/usr/bin/systemctl", "show", "--property=Id,WorkingDirectory"), extra=(UNIT_NAME,), max_extra=100, timeout=20.0),
 }
 
+# S6 logs helper (D61 to D63): the journal of the last 24 hours, newest first, only the named fields.
+# `-o json` adds its own cursor and time fields; nothing else is returned.
+LOG_FIELDS = "PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT"
+LOG_ARGS = ("--since=-24h", "-o", "json", "--output-fields=" + LOG_FIELDS, "--no-pager", "--reverse", "-n", "5000")
+LOGS_ALLOWED: dict[str, Spec] = {
+    # every unit, kernel included, at warning and above
+    "logs-all": Spec(("/usr/bin/journalctl", "--priority=warning") + LOG_ARGS, timeout=30.0, max_output=4 * 1024 * 1024),
+    # one of your services at any priority (D63); the only extra argument is --unit=<name>.service
+    "logs-unit": Spec(("/usr/bin/journalctl",) + LOG_ARGS, extra=("--unit=" + UNIT_NAME,), max_extra=1,
+                      timeout=30.0, max_output=4 * 1024 * 1024),
+}
+
 
 def _default_exec(argv: list[str], timeout: float) -> tuple[int, bytes, bytes]:
     p = subprocess.run(argv, shell=False, capture_output=True, timeout=timeout, env=SAFE_ENV, stdin=subprocess.DEVNULL)
@@ -119,10 +132,11 @@ class Runner:
             raise CommandFailed("%s timed out after %ss" % (name, spec.timeout)) from exc
         except OSError as exc:
             raise CommandFailed("%s could not start: %s" % (name, exc.strerror or exc)) from exc
-        truncated = len(out) > MAX_OUTPUT
+        limit = spec.max_output or MAX_OUTPUT
+        truncated = len(out) > limit
         return Result(
             returncode=rc,
-            stdout=out[:MAX_OUTPUT].decode("utf-8", "replace"),
+            stdout=out[:limit].decode("utf-8", "replace"),
             stderr=err[:4096].decode("utf-8", "replace"),
             truncated=truncated,
         )

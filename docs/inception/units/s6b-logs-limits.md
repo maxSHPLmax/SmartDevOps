@@ -1,6 +1,6 @@
 # Unit S6b: logs line limit made visible and raised; user services named
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "please implement", 4 Dec 2026; D71, D72)
 
 Depends on: S6 (merged into `main`)
 Kind: root helper, collector and front end (small)

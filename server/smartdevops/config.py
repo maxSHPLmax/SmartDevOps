@@ -26,6 +26,7 @@ class Config:
     dbs_file: Path = Path("/var/lib/smartdevops-dbs/dbs.json")
     apps_file: Path = Path("/var/lib/smartdevops-apps/apps.json")
     apps_conf: Path = Path("/etc/smartdevops/apps.conf")
+    logs_file: Path = Path("/var/lib/smartdevops-logs/logs.json")
 
     @property
     def db_path(self) -> Path:
@@ -72,7 +73,7 @@ def load(env: dict | None = None) -> Config:
     dbs = env.get("SDO_DBS_FILE", "").strip()
     if dbs:
         kw["dbs_file"] = Path(dbs)
-    for env_key, kw_key in (("SDO_APPS_FILE", "apps_file"), ("SDO_APPS_CONF", "apps_conf")):
+    for env_key, kw_key in (("SDO_APPS_FILE", "apps_file"), ("SDO_APPS_CONF", "apps_conf"), ("SDO_LOGS_FILE", "logs_file")):
         value = env.get(env_key, "").strip()
         if value:
             kw[kw_key] = Path(value)

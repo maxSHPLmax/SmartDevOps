@@ -1,7 +1,7 @@
 // Overview page (S1, mock 01): health of the Pi, "Needs a look" and one tile per area.
 import { api } from './api.js';
 import { h } from './dom.js';
-import { ago, bytes, localTime, since } from './util.js';
+import { ago, bytes, localTime, setLogsBadge, since } from './util.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 let pollTimer = null;
@@ -199,6 +199,23 @@ function exposureTile(nw) {
     })));
 }
 
+function logsTile(lg) {
+  if (!lg) return tile('Latest errors', 'the first logs reading', 'logs');
+  const c = lg.counts;
+  return h('div', { class: 'card' },
+    h('div', { class: 'area-h' }, h('h2', { text: 'Latest errors' }), h('a', { class: 'more', href: '#/logs', text: 'Logs ›' })),
+    h('div', { class: 'counts' },
+      h('span', { class: c.errors ? 'bad' : '' }, h('b', { text: String(c.errors) }), 'errors 24 h'),
+      h('span', {}, h('b', { text: String(c.warnings) }), 'warnings'),
+      h('span', {}, h('b', { text: String(c.own_apps_with_errors.length) }), 'apps with errors')),
+    lg.top.length ? h('div', { class: 'rows' }, lg.top.map((g) => h('div', { class: 'row' },
+      h('span', { class: `s ${g.level === 'err' ? 'bad' : 'warn'}` }),
+      h('div', { class: 'grow' }, h('div', { class: 'nm', text: (g.unit || '').replace(/\.service$/, '') }),
+        h('div', { class: 'meta mono', text: `${g.last_seen ? localTime(g.last_seen) : '?'} · ${g.message}${g.n24 > 1 ? ` (×${g.n24})` : ''}`, title: g.message })),
+      g.new ? h('span', { class: 'r' }, h('span', { class: 'pill p-info', text: 'new' })) : null)))
+      : h('p', { class: 'muted', text: 'No error or warning in the last 24 hours.' }));
+}
+
 function fresh(d) {
   const age = d.age_s ?? Infinity;
   els.fresh().hidden = false;
@@ -213,6 +230,7 @@ function draw(d) {
   if (!view) return;
   view.replaceChildren();
   fresh(d);
+  if (d.logs) setLogsBadge(d.logs.counts.error_groups);
   if (!d.snapshot) {
     view.append(h('div', { class: 'card empty' }, h('h2', { text: 'No data yet' }),
       h('p', { class: 'muted', text: 'The first collection runs a few seconds after start. Press Refresh.' })));
@@ -227,7 +245,7 @@ function draw(d) {
       servicesTile(d.services),
       appsTile(d.apps),
       databasesTile(d.databases),
-      tile('Latest errors', 'S6', 'logs')),
+      logsTile(d.logs)),
   );
 }
 

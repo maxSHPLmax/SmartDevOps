@@ -1,22 +1,12 @@
-// Page registry. Each unit replaces its placeholder with a real page module.
+// Page registry: one module per page.
 import { apps } from './apps.js';
 import { h } from './dom.js';
 import { databases } from './databases.js';
 import { host } from './host.js';
+import { logs } from './logs.js';
 import { network } from './network.js';
 import { overview } from './overview.js';
 import { services } from './services.js';
-
-function placeholder(title, unit) {
-  return {
-    title,
-    render(view) {
-      view.append(h('div', { class: 'card empty' },
-        h('h2', { text: title }),
-        h('p', { class: 'muted', text: `Coming in ${unit}.` })));
-    },
-  };
-}
 
 const more = {
   title: 'More',
@@ -34,6 +24,6 @@ export const pages = {
   apps,
   network,
   host,
-  logs: placeholder('Logs', 'S6'),
+  logs,
   more,
 };

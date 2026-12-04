@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook) and AG-2 (read-only agent access over MCP). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP) and ALERT-1 (Telegram alerts). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -119,6 +119,16 @@ claude mcp add --scope user --transport http smartdevops https://<board on the t
 ```
 
 `sudo smartdevops-agent-token list` shows names and last use; `remove <name>` revokes one. The Handbook page's Agent access tab shows the tokens and the calls of the last 7 days (tool and argument names only). The endpoint answers MCP revisions 2025-03-26, 2025-06-18 and 2025-11-25 (D96).
+
+### Alerts (ALERT-1)
+
+The board sends a Telegram message when its "Needs a look" list gets a new problem, once a day while a problem stays open, once when it clears, and a 07:00 summary when warnings are open. **A message holds counts and area names only** (for example "SmartDevOps: 1 new problem (Pi). 3 warnings open."); no names, ports, paths or log text leave the Pi. To turn it on: make a bot with @BotFather, send it one message, read your chat id from `https://api.telegram.org/bot<token>/getUpdates`, put `SDO_TELEGRAM_TOKEN` and `SDO_TELEGRAM_CHAT` in `/etc/smartdevops/smartdevops.env`, run `install.sh` again, then:
+
+```
+sudo smartdevops-alert-test
+```
+
+Summary time, quiet hours (they hold the summary and reminders, not new problems) and the daily cap (6) are settings in the same file. The Alerts page shows what is open, mutes ("Mute 7 d") and the exact text sent in the last 7 days. The only outside call the board ever makes is this one HTTPS POST to `api.telegram.org`.
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

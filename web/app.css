@@ -259,6 +259,12 @@ pre.logtext{font-family:var(--mono);font-size:11.5px;line-height:1.4;margin:0 12
 .agt td{padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 .agt .num{text-align:right}
 .agt td.mono{white-space:nowrap}
+/* alerts (ALERT-1) */
+.btn.sm{padding:1px 7px;font-size:11.5px}
+.agt td.nw{white-space:nowrap;overflow-wrap:normal}
+.tg{margin:10px 12px 4px;max-width:300px;background:#e7f3ff;color:#0b1b2b;border-radius:12px 12px 12px 3px;padding:8px 11px;font-size:13px;line-height:1.4}
+:root:not([data-theme=light]) .tg{background:#2b5278;color:#fff}
+.tg .t{font-size:10.5px;opacity:.6;text-align:right;margin-top:3px}
 .agsteps .cmd{margin:4px 0 2px}
 
 /* sign-in */

@@ -30,6 +30,7 @@ ETC="${SDO_ETC:-/etc/smartdevops}"
 UNITS=/etc/systemd/system
 BIN=/usr/local/bin/smartdevops-set-password
 TOKBIN=/usr/local/bin/smartdevops-agent-token
+ALERTBIN=/usr/local/bin/smartdevops-alert-test
 
 say() { echo "==> $*"; }
 run() { if [ "$DRY" = 1 ]; then echo "    would run: $*"; else "$@"; fi; }
@@ -188,6 +189,21 @@ set -a; . $ETC/smartdevops.env; set +a
 exec sudo -u smartdevops env SDO_DATA_DIR="\$SDO_DATA_DIR" PYTHONPATH=$APP/server python3 -m smartdevops agent-token "\$@"
 WRAP
   chmod 0755 "$TOKBIN"
+fi
+# ALERT-1 (D106): one Telegram test message, as the smartdevops user (reads the bot settings from the env file).
+if [ "$DRY" = 1 ]; then
+  echo "    would write: $ALERTBIN"
+else
+  cat > "$ALERTBIN" <<WRAP
+#!/usr/bin/env bash
+# SmartDevOps alerts: sends one test message to the Telegram chat in the env file and prints the result.
+set -euo pipefail
+[ "\$(id -u)" = 0 ] || { echo "Run with sudo." >&2; exit 1; }
+set -a; . $ETC/smartdevops.env; set +a
+# The bot settings pass through the environment (--preserve-env), never on the command line, which any user could read.
+exec sudo -u smartdevops --preserve-env=SDO_TELEGRAM_TOKEN,SDO_TELEGRAM_CHAT,SDO_ALERT_SUMMARY,SDO_ALERT_QUIET,SDO_ALERT_MAX_PER_DAY env SDO_DATA_DIR="\$SDO_DATA_DIR" PYTHONPATH=$APP/server python3 -m smartdevops alert-test
+WRAP
+  chmod 0755 "$ALERTBIN"
 fi
 run systemctl daemon-reload
 

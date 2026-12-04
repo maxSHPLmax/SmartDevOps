@@ -1,6 +1,6 @@
 # Unit ALERT-1: Telegram alerts, counts and areas only
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "Please implement", 4 Dec 2026; D99 to D107; detail 1 of the proposal, reminders held in quiet hours, accepted with it)
 
 Depends on: AG-2 (merged into `main`)
 Kind: server (evaluator, sender, migration), front end (a page) and deploy (a test command wrapper)

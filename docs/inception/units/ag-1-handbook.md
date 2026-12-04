@@ -1,6 +1,6 @@
 # Unit AG-1: infrastructure handbook
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "Please implement", 4 Dec 2026; D76 to D84)
 
 Depends on: S0 to S6c (merged into `main`)
 Kind: server (builder over the existing snapshots) and front end

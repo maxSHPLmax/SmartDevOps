@@ -10,8 +10,9 @@ Index of proposed and open work. The decision log and the briefs win.
 | UI-1 look | Built (D31), deployed |
 | S3 databases, S3b found automatically | Built (D35, D37, D38), deployed |
 | S4 Apps and Host pages | Built (D44, D45), deployed |
-| S5 Network (mock 08, D46 to D53) | Approved for build 3 Dec 2026; brief `units/s5-network.md`, build record D54 reserved |
-| S6 Logs | Proposed in `inception.md` section 7, not yet briefed |
+| S5 Network (mock 08, D46 to D53) | Built (D54), deployed |
+| S5b quick tunnel, S5c tunnel state (D55, D57, D59) | Built (D56, D58, D60), deployed and checked on the Pi 4 Dec 2026 |
+| S6 Logs | Rules proposed 4 Dec 2026, mock 09 (`mocks/09-logs.html`); waiting for the owner |
 | AG-1 handbook, AG-2 agent access | Proposed (D27); order AG-1 then AG-2 (D29) |
 | OPS-1 runner and board | Proposed (D9) |
 | install.sh: serve entry not created on first install | Open (D22); the step now checks and reports (D28) |

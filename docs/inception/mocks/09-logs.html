@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Logs (mock 09)</title>
+<!-- Mock 09: the Logs page (S6, US7) in the look of D30: errors and warnings from the journal of the last
+     24 hours, repeated messages grouped, masked before storing. All data is synthetic. -->
+<style>
+:root{
+  --bg:#eaecef;--surface:#fff;--ink:#1b1f24;--muted:#56606c;--line:#d3d8de;--line2:#b4bcc6;--soft:#f1f3f5;
+  --accent:#1c5ec7;--accent-soft:#e3ebf9;--warn:#855000;--warn-soft:#fbeed2;--bad:#b42318;--bad-soft:#fbe4e1;--ok:#1a7a35;--ok-soft:#e2f2e6;
+  --pub:#6f2fc4;--pub-soft:#e8e6f6;--on-accent:#fff;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  --r-card:6px;--r-chip:3px;--fs:13px;--fs-sm:11.5px;
+}
+:root[data-theme=dark]{
+  --bg:#15171b;--surface:#1e2126;--ink:#e3e6ea;--muted:#98a1ad;--line:#30353c;--line2:#454c55;--soft:#262a30;
+  --accent:#6ea4ff;--accent-soft:#1c2d4d;--warn:#e5b04f;--warn-soft:#35290f;--bad:#ff8f84;--bad-soft:#3b1f1c;--ok:#5fd08a;--ok-soft:#14301f;
+  --pub:#b48cf0;--pub-soft:#25223f;--on-accent:#07162f;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#c9ced5;font:var(--fs)/1.35 var(--font);color:var(--ink)}
+:root[data-theme=dark] body{background:#0b0c0e}
+/* mock controls (not part of the design) */
+.mockbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#111;color:#ddd;font-size:12.5px}
+.mockbar b{color:#fff}.mockbar button{background:#333;color:#eee;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}
+.mockbar button.on{background:#fff;color:#111}
+.frame{margin:16px auto;background:var(--bg);border:1px solid var(--line2);overflow:hidden}
+.frame.wide{width:1280px;height:820px}.frame.phone{width:390px;height:780px;border-radius:18px}
+/* app */
+.app{display:grid;grid-template-columns:80px 1fr;grid-template-rows:44px 1fr;height:100%}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line2)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.logo i{width:24px;height:24px;border-radius:4px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.host{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-chip);padding:1px 6px}
+.sp{flex:1}
+.fresh{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.btn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ico{width:28px;padding:4px 0;text-align:center}
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 0}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;color:var(--muted);font-size:11px;text-decoration:none;border-left:2px solid transparent}
+.rail a span{font-size:16px;line-height:1}
+.rail a.on{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft)}
+.rail .n{font-size:10px;background:var(--warn-soft);color:var(--warn);border-radius:3px;padding:0 4px}
+main{overflow:auto;padding:0 18px 40px}
+.crumb{color:var(--muted);font-size:12px;margin:12px 0 2px}
+.head{display:flex;align-items:flex-end;gap:12px;margin-bottom:10px}
+h1{font-size:18px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px}
+.kpi .k{color:var(--muted);font-size:11.5px}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .v.bad{color:var(--bad)}.kpi .v.warn{color:var(--warn)}
+.kpi .s{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.views{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.vbtn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 9px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.vbtn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.vbtn b{margin-left:5px;font-weight:600;color:var(--muted)}
+.tabs{display:flex;gap:4px;padding-left:8px;position:relative;z-index:1}
+.tabs a{display:flex;align-items:center;gap:6px;padding:6px 14px;color:var(--muted);text-decoration:none;cursor:pointer;white-space:nowrap;
+  border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;background:var(--soft);margin-bottom:-1px}
+.tabs a.on{color:var(--ink);font-weight:600;background:var(--surface);border-color:var(--line2);padding-bottom:7px}
+.tabs a em{font-style:normal;font-size:11.5px;color:var(--muted);font-weight:400}
+.tabs a em.w{color:var(--warn);font-weight:600}
+.tabs a .ex{color:var(--warn);font-weight:700}
+.tabbody{background:var(--surface);border:1px solid var(--line2);border-radius:0 var(--r-card) var(--r-card) var(--r-card);padding:0}
+.tbar{display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.tbar .sp{flex:1}
+.colsel{position:relative}
+.colmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line2);border-radius:4px;padding:6px 0;min-width:190px;z-index:5;display:none}
+.colmenu.on{display:block}
+.colmenu label{display:flex;gap:8px;align-items:center;padding:3px 12px;color:var(--ink);font-size:12.5px;cursor:pointer}
+.colmenu label:hover{background:var(--soft)}
+.colmenu .sep{border-top:1px solid var(--line);margin:5px 0}
+.colmenu .reset{padding:3px 12px;color:var(--accent);font-size:12px;cursor:pointer}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;align-items:start;padding:0 12px 12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.filters{display:flex;gap:6px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chip{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:var(--r-chip);padding:2px 8px;font:inherit;font-size:12px;cursor:pointer}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chip b{margin-left:4px}
+.search{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 8px;font:inherit;font-size:12.5px;width:180px;margin-left:auto}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:relative;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line2);border-top:1px solid var(--line);border-right:1px solid var(--line);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+th:last-child{border-right:0}
+th .grip{position:absolute;right:-1px;top:0;bottom:0;width:7px;cursor:col-resize}
+th .grip:hover,th .grip.drag{background:var(--accent);opacity:.5}
+th[draggable]{cursor:grab}
+th.over{box-shadow:inset 2px 0 0 var(--accent)}
+.tablebox{border:1px solid var(--line);border-radius:4px;overflow:hidden}
+td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}
+tr.sel td{background:var(--accent-soft)!important;box-shadow:inset 0 0 0 0 var(--accent)}
+tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+.dim{color:var(--muted)}
+.st{display:inline-flex;align-items:center;gap:5px}
+.st i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.st.bad i{background:var(--bad)}.st.warn i{background:var(--warn)}.st.mute i{background:var(--line2)}
+.tag{font-size:11px;border-radius:var(--r-chip);padding:0 5px;border:1px solid transparent;font-family:var(--mono);margin-right:3px}
+.t-loc{background:var(--soft);border-color:var(--line);color:var(--muted)}
+.t-tail{background:var(--accent-soft);color:var(--accent)}
+.t-lan{background:var(--warn-soft);color:var(--warn)}
+.t-pub{background:var(--pub-soft);color:var(--pub)}
+.badge{font-size:11px;border-radius:3px;padding:0 5px;font-weight:600}
+.b-warn{background:var(--warn-soft);color:var(--warn)}.b-bad{background:var(--bad-soft);color:var(--bad)}.b-own{background:var(--accent-soft);color:var(--accent)}.b-sys{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.foot{display:flex;gap:10px;align-items:center;padding:6px 12px;color:var(--muted);font-size:11.5px}
+.kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:5px 8px;padding:10px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}
+.note{color:var(--muted);font-size:11.5px;padding:0 12px 10px}
+.mlist{display:none}
+/* phone */
+.phone .app{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 52px}
+.phone .fresh{font-size:0}.phone .fresh .dot{font-size:12px}
+.phone .rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:0}
+.phone .rail a{border-left:0;border-top:2px solid transparent;flex:1}
+.phone .rail a.on{border-top-color:var(--accent)}
+.phone .rail .hide-p,.phone .hide-p{display:none}
+.phone main{padding:0 10px 20px}
+.phone .kpis{grid-template-columns:1fr 1fr}
+.phone .kpi:last-child{display:none}
+.phone .layout{grid-template-columns:minmax(0,1fr)}
+.phone .tabs{overflow-x:auto;padding-left:0}
+.phone .layout{padding:0 0 8px}.phone .tablebox{border:0}
+.phone .colsel{display:none}
+.phone .search{width:100%;margin-left:0}
+.phone table{display:none}.phone .mlist{display:block}
+.phone .host{display:none}
+.mrow{padding:8px 12px;border-bottom:1px solid var(--line)}
+.mrow .l1{display:flex;align-items:center;gap:6px;font-weight:600}
+.mrow .l1 .r{margin-left:auto}
+.mrow .l2{color:var(--muted);font-size:12px;margin:2px 0 4px}
+.view{display:none}.view.on{display:block}
+.layout2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px;padding:0 12px 12px;align-items:start}
+.tablist{border:1px solid var(--line);border-radius:4px;padding:4px 0}
+.tl-h{padding:5px 10px;font-size:11.5px;color:var(--muted);font-weight:600}
+.tl{display:flex;justify-content:space-between;padding:4px 10px;font-family:var(--mono);font-size:12px;cursor:pointer;color:var(--ink)}
+.tl:hover{background:var(--soft)}.tl.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.ph2{padding:0 0 6px}
+details.sql{margin-top:10px;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+details.sql summary{cursor:pointer;color:var(--muted);font-size:12px}
+details.sql pre{font-family:var(--mono);font-size:12px;margin:8px 0 2px;white-space:pre-wrap}
+.phone .layout2{grid-template-columns:1fr;padding:0 0 8px}
+.phone .layout2 table{display:table}
+
+table.mini td{border-bottom:1px solid var(--line);padding:3px 0}
+table.mini td.num{text-align:right}
+
+.chk{display:inline-flex;align-items:center;gap:5px}
+.units{padding:4px 12px 10px;font-size:12.5px}
+.units div{display:flex;gap:6px;align-items:center;padding:2px 0}
+.units .r{margin-left:auto;color:var(--muted);font-size:11.5px}
+.tl2{padding:4px 12px 12px;font-size:12.5px}
+.tl2 div{display:grid;grid-template-columns:120px 130px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.phone .tl2 div{grid-template-columns:1fr;gap:0}
+</style>
+<style>
+/* mock 09 additions */
+.lv{font-size:11px;font-weight:600;border-radius:3px;padding:0 5px}
+.lv.err{background:var(--bad-soft);color:var(--bad)}.lv.warn{background:var(--warn-soft);color:var(--warn)}
+.msg{font-family:var(--mono);font-size:12px}
+.cnt{font-variant-numeric:tabular-nums;font-weight:600}
+pre.log{font-family:var(--mono);font-size:11.5px;line-height:1.4;margin:0 12px 10px;padding:8px 10px;background:var(--soft);border:1px solid var(--line);border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+.m{color:var(--pub);font-weight:600}
+.bars{display:flex;align-items:flex-end;gap:2px;height:34px;padding:0 12px;margin-bottom:2px}
+.bars i{flex:1;background:var(--line2);border-radius:1px 1px 0 0;min-height:1px}
+.bars i.h{background:var(--bad)}.bars i.w{background:var(--warn)}
+.axis{display:flex;justify-content:space-between;padding:0 12px 8px;color:var(--muted);font-size:10.5px}
+.sec{padding:8px 12px 4px;font-size:11.5px;color:var(--muted);font-weight:600}
+.when{padding:0 12px 8px;font-size:12px}
+.when div{display:flex;gap:10px;padding:2px 0;border-bottom:1px dashed var(--line)}
+.when .t{font-family:var(--mono);color:var(--muted);width:92px;flex:none}
+.cmd{display:flex;gap:6px;align-items:center;margin:0 12px 12px}
+.cmd code{flex:1;font-family:var(--mono);font-size:11.5px;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:4px 8px;overflow:auto;white-space:nowrap}
+.spark{display:inline-flex;align-items:flex-end;gap:1px;height:16px;vertical-align:middle}
+.spark i{width:5px;background:var(--line2);min-height:1px}
+.spark i.h{background:var(--bad)}.spark i.w{background:var(--warn)}
+.new{font-size:10.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:3px;padding:0 4px;margin-left:4px}
+.empty{padding:22px 12px;color:var(--muted);text-align:center}
+.phone .detail-on .layout > div{display:none}
+.back{display:none}
+.phone main:not(.detail-on) .layout > aside{display:none}
+.phone .back{display:inline-block;margin:8px 12px 0}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <b>Mock 09 · Logs (S6)</b>
+  <span>Screen <button data-size="wide" class="on">Wide 1280</button> <button data-size="phone">Phone 390</button></span>
+  <span>Theme <button data-th="light" class="on">Light</button> <button data-th="dark">Dark</button></span>
+  <span>View buttons, tabs and rows are clickable. Repeated messages are grouped. Synthetic data; *** marks a masked value.</span>
+</div>
+
+<div class="frame wide" id="frame">
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>SD</i>SmartDevOps</div>
+    <span class="host">pi-demo · Debian 13 · arm64</span>
+    <span class="sp"></span>
+    <span class="fresh"><span class="dot"></span>Snapshot 4 min ago</span>
+    <button class="btn">↻ Refresh</button>
+    <button class="btn ico" title="Theme">◐</button>
+  </header>
+  <nav class="rail">
+    <a href="#"><span>▦</span>Overview</a>
+    <a href="#"><span>⚙</span>Services</a>
+    <a href="#" class="hide-p"><span>⛁</span>Databases</a>
+    <a href="#"><span>▣</span>Apps</a>
+    <a href="#"><span>⇄</span>Network</a>
+    <a href="#" class="hide-p"><span>⌂</span>Host</a>
+    <a href="#" class="on"><span>≣</span>Logs <span class="n">4</span></a>
+  </nav>
+  <main id="main">
+    <div class="crumb">pi-demo · Logs</div>
+    <div class="head"><h1>Logs</h1><span class="sub hide-p">errors and warnings from the journal, last 24 hours, repeated messages grouped</span></div>
+    <section class="kpis">
+      <div class="kpi"><div class="k">Errors 24 h</div><div class="v bad">9</div><div class="s">3 kinds · 3 services</div></div>
+      <div class="kpi"><div class="k">Warnings 24 h</div><div class="v warn">31</div><div class="s">5 kinds · 4 services</div></div>
+      <div class="kpi"><div class="k">Your apps</div><div class="v">2 <span style="font-size:13px;font-weight:400" class="dim">of 5 with errors</span></div><div class="s">app-four, app-two</div></div>
+      <div class="kpi"><div class="k">System</div><div class="v">1</div><div class="s">kernel: under-voltage</div></div>
+      <div class="kpi"><div class="k">Errors per day, 7 d</div><div class="v" style="display:flex;align-items:flex-end;gap:10px">9 <span class="spark" style="height:20px;margin-bottom:5px"><i style="height:4px"></i><i style="height:2px"></i><i style="height:1px"></i><i style="height:6px"></i><i style="height:3px"></i><i style="height:2px"></i><i class="h" style="height:20px"></i></span></div><div class="s">today · 7-day mean 3</div></div>
+    </section>
+    <div class="views" id="views">
+      <button class="vbtn on" data-v="all">All<b>8</b></button><button class="vbtn" data-v="err">Errors<b>3</b></button><button class="vbtn" data-v="warn">Warnings<b>5</b></button><button class="vbtn" data-v="own">Your apps<b>5</b></button><button class="vbtn" data-v="sys">System<b>3</b></button>
+    </div>
+    <div class="tabs">
+      <a data-tab="msg" class="on">Messages<em id="n-msg">8</em></a>
+      <a data-tab="svc">By service<em>8</em></a>
+    </div>
+    <div class="tabbody">
+    <div class="view on" id="v-msg">
+      <div class="tbar"><span>Read 12:09 · last 24 h · warning and above, plus error lines of your apps · masked before storing</span><span class="sp"></span><input class="search" placeholder="Filter messages"><span class="colsel"><button class="btn">Columns ▾</button></span></div>
+      <div class="layout">
+        <div>
+          <div class="tablebox">
+          <table>
+            <colgroup><col style="width:10%"><col style="width:10%"><col style="width:17%"><col style="width:7%"><col style="width:56%"></colgroup>
+            <thead><tr><th>Last seen ▾</th><th>Level</th><th>Service</th><th class="num">Times</th><th>Message</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          </div>
+          <div class="mlist" id="mrows"></div>
+          <div class="foot"><span>Times = in the last 24 h. Numbers, addresses and ids are ignored when grouping. A message group not seen for 7 days is dropped; older counts stay on By service.</span></div>
+        </div>
+        <aside class="panel" id="detail"></aside>
+      </div>
+    </div>
+    <div class="view" id="v-svc">
+      <div class="tbar"><span>Per service · last 24 h and 7 days · hourly bars</span><span class="sp"></span></div>
+      <div style="padding:0 12px 12px">
+        <div class="tablebox">
+        <table>
+          <colgroup><col style="width:24%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:28%"></colgroup>
+          <thead><tr><th>Service</th><th>Kind</th><th class="num">Errors 24 h</th><th class="num">Warnings 24 h</th><th class="num">Errors 7 d</th><th>Last 24 h</th></tr></thead>
+          <tbody id="svcrows"></tbody>
+        </table>
+        </div>
+        <div class="mlist" id="msvc"></div>
+        <div class="foot"><span>Services with nothing at warning or above in 7 days are not listed: app-one, app-three, smartdevops, ssh, smbd.</span></div>
+      </div>
+    </div>
+    </div>
+  </main>
+</div>
+</div>
+<script>
+const G = [
+  {id:1, lv:'err', unit:'app-four-collector.service', app:'app-four', own:true, n:6, n7:11, last:'11:52', first:'09:14 today', fresh:true,
+   msg:'ReadTimeout: bus adapter at 192.0.2.40:9999 did not answer in 5 s',
+   text:'Traceback (most recent call last):\n  File "/opt/app-four/collector/read.py", line 88, in poll\n    frame = bus.read(addr, timeout=5)\n  File "/opt/app-four/collector/bus.py", line 141, in read\n    raise ReadTimeout(f"bus adapter at {host}:{port} did not answer in {t} s")\nReadTimeout: bus adapter at 192.0.2.40:9999 did not answer in 5 s',
+   why:'priority 6 in the journal; counted as an error because the line starts a Python traceback',
+   hours:[0,0,0,0,0,0,0,0,0,1,0,1,0,2,0,0,1,0,0,0,0,0,1,0], times:['11:52','10:31','10:30','09:14']},
+  {id:2, lv:'err', unit:'app-two.service', app:'app-two', own:true, n:2, n7:2, last:'08:03', first:'07:58 today', fresh:true,
+   msg:'POST /api/notify failed: 401 from api.example.net (token=***)',
+   text:'2026-12-04 08:03:11 ERROR notify: POST /api/notify failed: 401 from api.example.net (token=***)',
+   why:'priority 6 in the journal; counted as an error because the line has the ERROR level word',
+   hours:[0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], times:['08:03','07:58']},
+  {id:3, lv:'err', unit:'kernel', app:null, own:false, n:1, n7:1, last:'03:41', first:'03:41 today', fresh:true,
+   msg:'hwmon hwmon1: Undervoltage detected!',
+   text:'hwmon hwmon1: Undervoltage detected!',
+   why:'kernel message at priority 2 (crit). Under-voltage can corrupt the SD card; check the power supply.',
+   hours:[0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], times:['03:41']},
+  {id:5, lv:'warn', unit:'app-four-api.service', app:'app-four', own:true, n:18, n7:64, last:'12:05', first:'27 Nov', fresh:false,
+   msg:'upstream weather service slow: 4.8 s (limit 3 s)',
+   text:'2026-12-04 12:05:40 WARNING upstream weather service slow: 4.8 s (limit 3 s)',
+   why:'priority 6 in the journal; counted as a warning because the line has the WARNING level word',
+   hours:[1,0,0,1,0,0,1,1,1,1,2,1,1,0,1,1,1,1,0,1,1,0,1,1], times:['12:05','11:41','11:02','10:44','10:09']},
+  {id:6, lv:'warn', unit:'tailscaled.service', app:null, own:false, n:7, n7:40, last:'11:30', first:'21 Nov', fresh:false,
+   msg:'magicsock: disco: node [***] d:*** now using 198.51.100.7:41641',
+   text:'magicsock: disco: node [***] d:*** now using 198.51.100.7:41641 mtu=1360 tx=***',
+   why:'priority 4 (warning)', hours:[0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,0,1,0,0,0], times:['11:30','08:12','04:55']},
+  {id:7, lv:'warn', unit:'cloudflared.service', app:null, own:false, n:3, n7:5, last:'06:20', first:'3 Dec', fresh:false,
+   msg:'Connection terminated error="timeout: no recent network activity" connIndex=0',
+   text:'WRN Connection terminated error="timeout: no recent network activity" connIndex=0\nINF Registered tunnel connection connIndex=0 location=*** protocol=quic',
+   why:'priority 4 (warning)', hours:[0,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], times:['06:20','06:19','06:19']},
+  {id:8, lv:'warn', unit:'app-two.service', app:'app-two', own:true, n:2, n7:9, last:'07:58', first:'1 Dec', fresh:false,
+   msg:'retrying notify in 30 s (attempt 2 of 3)',
+   text:'2026-12-04 07:58:41 WARNING notify: retrying notify in 30 s (attempt 2 of 3)',
+   why:'priority 6 in the journal; counted as a warning because the line has the WARNING level word',
+   hours:[0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], times:['07:58','07:58']},
+  {id:9, lv:'warn', unit:'kernel', app:null, own:false, n:1, n7:3, last:'03:41', first:'29 Nov', fresh:false,
+   msg:'mmc0: Card stuck being busy! __mmc_poll_for_busy',
+   text:'mmc0: Card stuck being busy! __mmc_poll_for_busy',
+   why:'kernel message at priority 4 (warning)', hours:[0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], times:['03:41']},
+];
+const S = [
+  {unit:'app-four-collector', kind:'your app', e:6, w:0, e7:11, h:G[0].hours, lv:'h'},
+  {unit:'app-two', kind:'your app', e:2, w:2, e7:2, h:[0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], lv:'h'},
+  {unit:'kernel', kind:'system', e:1, w:1, e7:1, h:G[2].hours, lv:'h'},
+  {unit:'app-four-api', kind:'your app', e:0, w:18, e7:0, h:G[4].hours, lv:'w'},
+  {unit:'tailscaled', kind:'host', e:0, w:7, e7:0, h:G[5].hours, lv:'w'},
+  {unit:'cloudflared', kind:'host', e:0, w:3, e7:0, h:G[6].hours, lv:'w'},
+  {unit:'smartdevops-dbs', kind:'smartdevops', e:0, w:0, e7:1, h:new Array(24).fill(0), lv:'h', note:'1 error 2 Dec 23:10'},
+  {unit:'systemd', kind:'system', e:0, w:0, e7:0, h:new Array(24).fill(0), lv:'w', note:'1 warning 3 d ago'},
+];
+let view = 'all', sel = 1;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hl = (s) => esc(s).replace(/\*\*\*/g, '<span class="m">***</span>');
+const short = (u) => u.replace('.service', '');
+const lvl = (g) => `<span class="lv ${g.lv}">${g.lv === 'err' ? 'error' : 'warning'}</span>`;
+const shown = () => G.filter((g) => view === 'all' || (view === 'err' && g.lv === 'err') || (view === 'warn' && g.lv === 'warn')
+  || (view === 'own' && g.own) || (view === 'sys' && !g.own));
+function bars(h, cls) { const m = Math.max(1, ...h); return h.map((x) => `<i class="${x ? cls : ''}" style="height:${x ? Math.max(3, Math.round(x / m * 100)) : 3}%"></i>`).join(''); }
+function render() {
+  const list = shown();
+  if (!list.some((g) => g.id === sel) && list.length) sel = list[0].id;
+  document.getElementById('n-msg').textContent = list.length;
+  document.getElementById('rows').innerHTML = list.map((g) => `<tr data-id="${g.id}" class="${g.id === sel ? 'sel' : ''}">
+    <td class="mono">${esc(g.last)}</td><td>${lvl(g)}</td><td>${g.own ? '<b>' + esc(short(g.unit)) + '</b>' : esc(short(g.unit))}</td>
+    <td class="num cnt">${g.n || '<span class="dim">0</span>'}</td><td class="msg" title="${esc(g.msg)}">${g.fresh ? '<span class="new" style="margin:0 6px 0 0">new</span>' : ''}${hl(g.msg)}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="empty">Nothing at this level in the last 24 hours.</td></tr>';
+  document.getElementById('mrows').innerHTML = list.map((g) => `<div class="mrow" data-id="${g.id}"><div class="l1">${lvl(g)}${esc(short(g.unit))}${g.fresh ? '<span class="new">new</span>' : ''}<span class="r dim mono">${esc(g.last)} · ×${g.n}</span></div><div class="l2 msg">${hl(g.msg)}</div></div>`).join('');
+  const g = G.find((x) => x.id === sel);
+  document.getElementById('detail').innerHTML = !g ? '' : `
+    <button class="btn back" data-back>‹ Messages</button>
+    <div class="ph">${lvl(g)}<span>${esc(short(g.unit))}</span><span class="r">${g.app ? '<a href="#">app ' + esc(g.app) + '</a>' : (g.unit === 'kernel' ? 'system' : 'host')}</span></div>
+    <dl class="kv">
+      <dt>Times</dt><dd><b>${g.n}</b> in 24 h · ${g.n7} in 7 d</dd>
+      <dt>Last seen</dt><dd>${esc(g.last)}${g.last.includes(' ') ? '' : ' today'}</dd>
+      <dt>First seen</dt><dd>${esc(g.first)}${g.fresh ? ' <span class="new">new</span>' : ''}</dd>
+      <dt>Why listed</dt><dd class="dim">${esc(g.why)}</dd>
+    </dl>
+    <div class="sec">Last 24 h, per hour</div>
+    <div class="bars">${bars(g.hours, g.lv === 'err' ? 'h' : 'w')}</div>
+    <div class="axis"><span>12:00 yesterday</span><span>now</span></div>
+    <div class="sec">Latest occurrence (masked)</div>
+    <pre class="log">${hl(g.text)}</pre>
+    <div class="sec">Recent times</div>
+    <div class="when">${g.times.slice(0, 5).map((t) => `<div><span class="t">${esc(t)}</span><span class="dim">same message</span></div>`).join('')}</div>
+    <div class="sec">More on the Pi</div>
+    <div class="cmd"><code>journalctl ${g.unit === 'kernel' ? '-k' : '-u ' + esc(g.unit)} --since "-24h" -p warning</code><button class="btn">Copy</button></div>
+    <div class="note">Read by the root logs helper with one allow-listed journalctl call. Values that look secret are masked before the text is stored; the board never shows the full journal.</div>`;
+  document.getElementById('svcrows').innerHTML = S.map((s) => `<tr><td><b>${esc(s.unit)}</b></td><td>${esc(s.kind)}</td>
+    <td class="num cnt">${s.e ? '<span style="color:var(--bad)">' + s.e + '</span>' : '<span class="dim">0</span>'}</td>
+    <td class="num cnt">${s.w ? '<span style="color:var(--warn)">' + s.w + '</span>' : '<span class="dim">0</span>'}</td>
+    <td class="num">${s.e7}</td><td>${s.note ? '<span class="dim">' + s.note + '</span>' : '<span class="spark">' + s.h.map((x) => `<i class="${x ? s.lv : ''}" style="height:${x ? Math.min(16, 4 + x * 3) : 1}px"></i>`).join('') + '</span>'}</td></tr>`).join('');
+  document.getElementById('msvc').innerHTML = S.map((s) => `<div class="mrow"><div class="l1">${esc(s.unit)}<span class="r dim">${esc(s.kind)}</span></div><div class="l2">${s.e} errors · ${s.w} warnings in 24 h · ${s.e7} errors in 7 d</div></div>`).join('');
+}
+document.addEventListener('click', (ev) => {
+  const t = ev.target;
+  const row = t.closest('[data-id]');
+  if (row) { sel = +row.dataset.id; document.getElementById('main').classList.add('detail-on'); render(); return; }
+  if (t.closest('[data-back]')) { document.getElementById('main').classList.remove('detail-on'); return; }
+  const v = t.closest('[data-v]');
+  if (v) { view = v.dataset.v; document.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('on', x === v)); render(); return; }
+  const tab = t.closest('[data-tab]');
+  if (tab) {
+    document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === tab));
+    document.querySelectorAll('.view').forEach((x) => x.classList.toggle('on', x.id === 'v-' + tab.dataset.tab));
+    return;
+  }
+  const sz = t.closest('[data-size]');
+  if (sz) { document.getElementById('frame').className = 'frame ' + sz.dataset.size; document.querySelectorAll('[data-size]').forEach((x) => x.classList.toggle('on', x === sz)); document.getElementById('main').classList.remove('detail-on'); return; }
+  const th = t.closest('[data-th]');
+  if (th) { document.documentElement.dataset.theme = th.dataset.th; document.querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('on', x === th)); }
+});
+render();
+</script>
+</body>
+</html>

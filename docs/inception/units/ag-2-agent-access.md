@@ -1,6 +1,6 @@
 # Unit AG-2: agent access over MCP
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "Please implement", 4 Dec 2026; D86 to D94)
 
 Depends on: AG-1 (merged into `main`)
 Kind: server (MCP endpoint, tokens, migration), front end (a tab) and deploy (a command wrapper)

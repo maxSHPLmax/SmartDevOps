@@ -1,6 +1,6 @@
 # Unit S6: Logs page, errors and warnings from the journal
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "Please implement", 4 Dec 2026; D61 to D69)
 
 Depends on: S0 to S5c (merged into `main`)
 Kind: root helper, collector and front end

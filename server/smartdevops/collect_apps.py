@@ -414,12 +414,12 @@ class AppsCollector:
             used_by = []
             note = None
             if unit == "tailscaled.service":
-                used_by = [a["name"] for a in apps if any(x["scope"] in ("tailnet", "public") and x.get("via") != "cloudflare"
+                used_by = [a["name"] for a in apps if any(x["scope"] in ("tailnet", "public") and x.get("via") not in ("cloudflare", "quick")
                                                           for x in a["reached"])]
                 funnel = sum(1 for e in serve if e.get("funnel"))
                 note = "%d serve entries%s" % (len(serve), " · %d on funnel" % funnel if funnel else "")
             elif unit == "cloudflared.service":
-                used_by = [a["name"] for a in apps if any(x.get("via") == "cloudflare" for x in a["reached"])]
+                used_by = [a["name"] for a in apps if any(x.get("via") in ("cloudflare", "quick") for x in a["reached"])]
                 n = len(routes.get("items") or [])
                 c = sum(1 for x in conns if x.get("unit") == unit)
                 qt = ports.get("quick_tunnel")
@@ -453,6 +453,8 @@ class AppsCollector:
         groups = group(own, sv.get("timers", []), conf)
         timers = {t["timer"]: t for t in sv.get("timers", [])}
         routes = [r for r in (self.read_routes().get("items") or []) if r.get("port") and (r.get("host") or "") in LOCAL_NAMES]
+        qt = self.read_ports().get("quick_tunnel")
+        quick = qt if isinstance(qt, dict) and qt.get("ok") and qt.get("port") else None
         apps = []
         for name, g in sorted(groups.items()):
             services = []
@@ -479,6 +481,10 @@ class AppsCollector:
                     tag = {"proto": "https", "address": r["hostname"] + r.get("path", ""), "port": r["port"], "scope": "public", "via": "cloudflare"}
                     if tag not in reached:
                         reached.append(tag)
+            # D57: a Cloudflare quick tunnel (D55) to one of the app's ports, with its current random address.
+            if quick and quick["port"] in local_ports:
+                address = (quick.get("address") or "").removeprefix("https://") or "random address"
+                reached.append({"proto": "https", "address": address, "port": quick["port"], "scope": "public", "via": "quick"})
             app_dbs = [{"name": d["name"], "size": (d.get("size") or 0) + (d.get("wal_size") or 0)}
                        for d in dbs if not d.get("gone") and (d.get("app") == name or d.get("in_use_by") in g["services"])]
             hp = conf["health"].get(name, "") if name in conf["health"] else ""

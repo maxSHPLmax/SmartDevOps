@@ -17,7 +17,7 @@ const TABS = ['list', 'deploys'];
 const SCOPE = {
   localhost: { cls: 't-loc', label: (p) => `${p.address || '127.0.0.1'}:${p.port}` },
   tailnet: { cls: 't-tail', label: (p) => (p.proto === 'https' ? `tailnet :${p.port}` : `${p.address}:${p.port}`) },
-  public: { cls: 't-pub', label: (p) => (p.via === 'cloudflare' ? `cloudflare ${p.address}` : `funnel :${p.port}`) },
+  public: { cls: 't-pub', label: (p) => (p.via === 'cloudflare' ? `cloudflare ${p.address}` : p.via === 'quick' ? `quick tunnel ${p.address}` : `funnel :${p.port}`) },
   all: { cls: 't-lan', label: (p) => `*:${p.port}${p.proto === 'udp' ? '/udp' : ''}` },
   lan: { cls: 't-lan', label: (p) => `${p.address}:${p.port}` },
 };

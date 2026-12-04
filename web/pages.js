@@ -2,6 +2,7 @@
 import { apps } from './apps.js';
 import { h } from './dom.js';
 import { databases } from './databases.js';
+import { handbook } from './handbook.js';
 import { host } from './host.js';
 import { logs } from './logs.js';
 import { network } from './network.js';
@@ -12,7 +13,7 @@ const more = {
   title: 'More',
   render(view) {
     view.append(h('div', { class: 'card' }, h('div', { class: 'rows' },
-      ['databases', 'host', 'logs'].map((p) => h('a', { class: 'row', href: `#/${p}` },
+      ['databases', 'host', 'logs', 'handbook'].map((p) => h('a', { class: 'row', href: `#/${p}` },
         h('span', { class: 'nm', text: pages[p].title }), h('span', { class: 'r muted', text: '›' }))))));
   },
 };
@@ -25,5 +26,6 @@ export const pages = {
   network,
   host,
   logs,
+  handbook,
   more,
 };

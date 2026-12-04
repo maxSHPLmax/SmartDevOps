@@ -82,6 +82,13 @@ class App:
         return srv
 
 
+class Raw:
+    """A non-JSON answer from a route (AG-1: the handbook file). The route masks its own content."""
+
+    def __init__(self, body: bytes, ctype: str, headers: dict | None = None):
+        self.body, self.ctype, self.headers = body, ctype, headers or {}
+
+
 class RequestHandler(BaseHTTPRequestHandler):
     app: App
     server_version = "SmartDevOps"
@@ -222,7 +229,12 @@ class RequestHandler(BaseHTTPRequestHandler):
         except Exception:  # never leak a traceback to the page
             log.exception("error in %s %s", method, path)
             status, data = 500, {"error": "internal error"}
+        if isinstance(data, Raw):
+            self._headers(status, data.ctype, len(data.body), data.headers)
+            if self.command != "HEAD":
+                self.wfile.write(data.body)
+            return
         self.send_json(status, data)
 
 
-__all__ = ["App", "Request", "RequestHandler", "COOKIE", "SECURITY_HEADERS", "HTTPStatus"]
+__all__ = ["App", "Raw", "Request", "RequestHandler", "COOKIE", "SECURITY_HEADERS", "HTTPStatus"]

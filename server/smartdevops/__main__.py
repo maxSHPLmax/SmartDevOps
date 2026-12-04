@@ -26,8 +26,10 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
     """Build the app with every unit's routes. Later units hook in here."""
     import os
 
-    from . import collect_apps, collect_databases, collect_host, collect_logs, collect_network, collect_services
-    from .web import App
+    import re
+
+    from . import collect_apps, collect_databases, collect_host, collect_logs, collect_network, collect_services, handbook
+    from .web import App, Raw
 
     store = Store(config.db_path)
     store.setup()
@@ -126,6 +128,21 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
     app.get("/api/apps", lambda r: (200, collect_apps.apps_view(store)))
     app.get("/api/network", lambda r: (200, collect_network.network_view(store)))
     app.get("/api/logs", lambda r: (200, collect_logs.logs_view(store)))
+
+    # AG-1: the infrastructure handbook, put together on request from the latest snapshots (D76 to D84)
+    def handbook_json(_r):
+        doc = handbook.build(store, config.handbook_file)
+        doc["lines"] = len(handbook.to_markdown(doc).splitlines())
+        return 200, doc
+
+    def handbook_md(_r):
+        doc = handbook.build(store, config.handbook_file)
+        name = re.sub(r"[^A-Za-z0-9-]", "-", doc.get("host") or "pi")[:40]
+        return 200, Raw(handbook.to_markdown(doc).encode("utf-8"), "text/markdown; charset=utf-8",
+                        {"Content-Disposition": 'attachment; filename="handbook-%s-%s.md"' % (name, doc["written_at"][:10])})
+
+    app.get("/api/handbook", handbook_json)
+    app.get("/api/handbook.md", handbook_md)
 
     def refresh(_r):
         ran = collector.refresh()

@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Handbook (mock 10)</title>
+<!-- Mock 10: the infrastructure handbook (AG-1, D27, D29) in the look of D30: what runs on the Pi and how a
+     new app joins it, written by the board from its latest readings. All data is synthetic. -->
+<style>
+:root{
+  --bg:#eaecef;--surface:#fff;--ink:#1b1f24;--muted:#56606c;--line:#d3d8de;--line2:#b4bcc6;--soft:#f1f3f5;
+  --accent:#1c5ec7;--accent-soft:#e3ebf9;--warn:#855000;--warn-soft:#fbeed2;--bad:#b42318;--bad-soft:#fbe4e1;--ok:#1a7a35;--ok-soft:#e2f2e6;
+  --pub:#6f2fc4;--pub-soft:#e8e6f6;--on-accent:#fff;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  --r-card:6px;--r-chip:3px;--fs:13px;--fs-sm:11.5px;
+}
+:root[data-theme=dark]{
+  --bg:#15171b;--surface:#1e2126;--ink:#e3e6ea;--muted:#98a1ad;--line:#30353c;--line2:#454c55;--soft:#262a30;
+  --accent:#6ea4ff;--accent-soft:#1c2d4d;--warn:#e5b04f;--warn-soft:#35290f;--bad:#ff8f84;--bad-soft:#3b1f1c;--ok:#5fd08a;--ok-soft:#14301f;
+  --pub:#b48cf0;--pub-soft:#25223f;--on-accent:#07162f;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#c9ced5;font:var(--fs)/1.35 var(--font);color:var(--ink)}
+:root[data-theme=dark] body{background:#0b0c0e}
+/* mock controls (not part of the design) */
+.mockbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#111;color:#ddd;font-size:12.5px}
+.mockbar b{color:#fff}.mockbar button{background:#333;color:#eee;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}
+.mockbar button.on{background:#fff;color:#111}
+.frame{margin:16px auto;background:var(--bg);border:1px solid var(--line2);overflow:hidden}
+.frame.wide{width:1280px;height:820px}.frame.phone{width:390px;height:780px;border-radius:18px}
+/* app */
+.app{display:grid;grid-template-columns:80px 1fr;grid-template-rows:44px 1fr;height:100%}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line2)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.logo i{width:24px;height:24px;border-radius:4px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.host{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-chip);padding:1px 6px}
+.sp{flex:1}
+.fresh{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.btn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ico{width:28px;padding:4px 0;text-align:center}
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 0}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;color:var(--muted);font-size:11px;text-decoration:none;border-left:2px solid transparent}
+.rail a span{font-size:16px;line-height:1}
+.rail a.on{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft)}
+.rail .n{font-size:10px;background:var(--warn-soft);color:var(--warn);border-radius:3px;padding:0 4px}
+main{overflow:auto;padding:0 18px 40px}
+.crumb{color:var(--muted);font-size:12px;margin:12px 0 2px}
+.head{display:flex;align-items:flex-end;gap:12px;margin-bottom:10px}
+h1{font-size:18px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px}
+.kpi .k{color:var(--muted);font-size:11.5px}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .v.bad{color:var(--bad)}.kpi .v.warn{color:var(--warn)}
+.kpi .s{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.views{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.vbtn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 9px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.vbtn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.vbtn b{margin-left:5px;font-weight:600;color:var(--muted)}
+.tabs{display:flex;gap:4px;padding-left:8px;position:relative;z-index:1}
+.tabs a{display:flex;align-items:center;gap:6px;padding:6px 14px;color:var(--muted);text-decoration:none;cursor:pointer;white-space:nowrap;
+  border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;background:var(--soft);margin-bottom:-1px}
+.tabs a.on{color:var(--ink);font-weight:600;background:var(--surface);border-color:var(--line2);padding-bottom:7px}
+.tabs a em{font-style:normal;font-size:11.5px;color:var(--muted);font-weight:400}
+.tabs a em.w{color:var(--warn);font-weight:600}
+.tabs a .ex{color:var(--warn);font-weight:700}
+.tabbody{background:var(--surface);border:1px solid var(--line2);border-radius:0 var(--r-card) var(--r-card) var(--r-card);padding:0}
+.tbar{display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.tbar .sp{flex:1}
+.colsel{position:relative}
+.colmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line2);border-radius:4px;padding:6px 0;min-width:190px;z-index:5;display:none}
+.colmenu.on{display:block}
+.colmenu label{display:flex;gap:8px;align-items:center;padding:3px 12px;color:var(--ink);font-size:12.5px;cursor:pointer}
+.colmenu label:hover{background:var(--soft)}
+.colmenu .sep{border-top:1px solid var(--line);margin:5px 0}
+.colmenu .reset{padding:3px 12px;color:var(--accent);font-size:12px;cursor:pointer}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;align-items:start;padding:0 12px 12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.filters{display:flex;gap:6px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chip{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:var(--r-chip);padding:2px 8px;font:inherit;font-size:12px;cursor:pointer}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chip b{margin-left:4px}
+.search{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 8px;font:inherit;font-size:12.5px;width:180px;margin-left:auto}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:relative;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line2);border-top:1px solid var(--line);border-right:1px solid var(--line);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+th:last-child{border-right:0}
+th .grip{position:absolute;right:-1px;top:0;bottom:0;width:7px;cursor:col-resize}
+th .grip:hover,th .grip.drag{background:var(--accent);opacity:.5}
+th[draggable]{cursor:grab}
+th.over{box-shadow:inset 2px 0 0 var(--accent)}
+.tablebox{border:1px solid var(--line);border-radius:4px;overflow:hidden}
+td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}
+tr.sel td{background:var(--accent-soft)!important;box-shadow:inset 0 0 0 0 var(--accent)}
+tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+.dim{color:var(--muted)}
+.st{display:inline-flex;align-items:center;gap:5px}
+.st i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.st.bad i{background:var(--bad)}.st.warn i{background:var(--warn)}.st.mute i{background:var(--line2)}
+.tag{font-size:11px;border-radius:var(--r-chip);padding:0 5px;border:1px solid transparent;font-family:var(--mono);margin-right:3px}
+.t-loc{background:var(--soft);border-color:var(--line);color:var(--muted)}
+.t-tail{background:var(--accent-soft);color:var(--accent)}
+.t-lan{background:var(--warn-soft);color:var(--warn)}
+.t-pub{background:var(--pub-soft);color:var(--pub)}
+.badge{font-size:11px;border-radius:3px;padding:0 5px;font-weight:600}
+.b-warn{background:var(--warn-soft);color:var(--warn)}.b-bad{background:var(--bad-soft);color:var(--bad)}.b-own{background:var(--accent-soft);color:var(--accent)}.b-sys{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.foot{display:flex;gap:10px;align-items:center;padding:6px 12px;color:var(--muted);font-size:11.5px}
+.kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:5px 8px;padding:10px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}
+.note{color:var(--muted);font-size:11.5px;padding:0 12px 10px}
+.mlist{display:none}
+/* phone */
+.phone .app{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 52px}
+.phone .fresh{font-size:0}.phone .fresh .dot{font-size:12px}
+.phone .rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:0}
+.phone .rail a{border-left:0;border-top:2px solid transparent;flex:1}
+.phone .rail a.on{border-top-color:var(--accent)}
+.phone .rail .hide-p,.phone .hide-p{display:none}
+.phone main{padding:0 10px 20px}
+.phone .kpis{grid-template-columns:1fr 1fr}
+.phone .kpi:last-child{display:none}
+.phone .layout{grid-template-columns:minmax(0,1fr)}
+.phone .tabs{overflow-x:auto;padding-left:0}
+.phone .layout{padding:0 0 8px}.phone .tablebox{border:0}
+.phone .colsel{display:none}
+.phone .search{width:100%;margin-left:0}
+.phone table{display:none}.phone .mlist{display:block}
+.phone .host{display:none}
+.mrow{padding:8px 12px;border-bottom:1px solid var(--line)}
+.mrow .l1{display:flex;align-items:center;gap:6px;font-weight:600}
+.mrow .l1 .r{margin-left:auto}
+.mrow .l2{color:var(--muted);font-size:12px;margin:2px 0 4px}
+.view{display:none}.view.on{display:block}
+.layout2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px;padding:0 12px 12px;align-items:start}
+.tablist{border:1px solid var(--line);border-radius:4px;padding:4px 0}
+.tl-h{padding:5px 10px;font-size:11.5px;color:var(--muted);font-weight:600}
+.tl{display:flex;justify-content:space-between;padding:4px 10px;font-family:var(--mono);font-size:12px;cursor:pointer;color:var(--ink)}
+.tl:hover{background:var(--soft)}.tl.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.ph2{padding:0 0 6px}
+details.sql{margin-top:10px;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+details.sql summary{cursor:pointer;color:var(--muted);font-size:12px}
+details.sql pre{font-family:var(--mono);font-size:12px;margin:8px 0 2px;white-space:pre-wrap}
+.phone .layout2{grid-template-columns:1fr;padding:0 0 8px}
+.phone .layout2 table{display:table}
+
+table.mini td{border-bottom:1px solid var(--line);padding:3px 0}
+table.mini td.num{text-align:right}
+
+.chk{display:inline-flex;align-items:center;gap:5px}
+.units{padding:4px 12px 10px;font-size:12.5px}
+.units div{display:flex;gap:6px;align-items:center;padding:2px 0}
+.units .r{margin-left:auto;color:var(--muted);font-size:11.5px}
+.tl2{padding:4px 12px 12px;font-size:12.5px}
+.tl2 div{display:grid;grid-template-columns:120px 130px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.phone .tl2 div{grid-template-columns:1fr;gap:0}
+</style>
+<style>
+/* mock 10 additions */
+.hb{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;padding:0 12px 12px;align-items:start}
+.toc{border:1px solid var(--line);border-radius:4px;padding:6px 0;position:sticky;top:0}
+.toc a{display:flex;justify-content:space-between;padding:4px 12px;color:var(--ink);text-decoration:none;font-size:12.5px;cursor:pointer}
+.toc a:hover{background:var(--soft)}.toc a.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent);color:var(--accent)}
+.toc a em{font-style:normal;color:var(--muted);font-size:11px}
+.toc .th{padding:4px 12px 6px;font-size:11.5px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);margin-bottom:4px}
+.doc{border:1px solid var(--line);border-radius:4px;padding:6px 20px 20px;max-width:920px}
+.doc h2{font-size:16px;margin:18px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.doc h3{font-size:13.5px;margin:14px 0 4px}
+.doc p,.doc li{font-size:13px;line-height:1.5;margin:4px 0}
+.doc ul,.doc ol{margin:4px 0 8px;padding-left:20px}
+.doc code{font-family:var(--mono);font-size:12px;background:var(--soft);border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.doc pre{font-family:var(--mono);font-size:12px;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:8px 10px;white-space:pre-wrap;margin:6px 0}
+.doc table{width:auto;min-width:60%;table-layout:auto;margin:6px 0 10px;font-size:12.5px}
+.doc th{position:static;white-space:nowrap}
+.doc td{white-space:normal}
+.doc .asof{color:var(--muted);font-size:11.5px;margin:-2px 0 6px}
+.doc .free{color:var(--ok);font-weight:600}
+.doc .warnline{background:var(--warn-soft);color:var(--warn);border-radius:4px;padding:6px 10px;font-size:12.5px;margin:6px 0}
+.doc .own{border-left:3px solid var(--accent);padding:2px 10px;background:var(--accent-soft);border-radius:0 4px 4px 0}
+.privacy{display:flex;gap:8px;align-items:center;margin:0 12px 10px;padding:7px 10px;border-radius:4px;background:var(--warn-soft);color:var(--warn);font-size:12.5px}
+.tocsel{display:none}
+.phone .hb{grid-template-columns:minmax(0,1fr);padding:0 0 8px}
+.phone .toc{display:none}
+.phone .tocsel{display:block;width:100%;margin:0 0 8px;border:1px solid var(--line2);border-radius:4px;padding:6px 8px;background:var(--surface);color:var(--ink);font:inherit}
+.phone .doc{padding:4px 12px 14px;border:0}
+.phone .doc table{min-width:0;width:100%}
+.phone .tbar .btn.hide-p{display:none}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <b>Mock 10 · Handbook (AG-1)</b>
+  <span>Screen <button data-size="wide" class="on">Wide 1280</button> <button data-size="phone">Phone 390</button></span>
+  <span>Theme <button data-th="light" class="on">Light</button> <button data-th="dark">Dark</button></span>
+  <span>The contents list is clickable. Written by the board from its latest readings. Synthetic data.</span>
+</div>
+
+<div class="frame wide" id="frame">
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>SD</i>SmartDevOps</div>
+    <span class="host">pi-demo · Debian 13 · arm64</span>
+    <span class="sp"></span>
+    <span class="fresh"><span class="dot"></span>Snapshot 4 min ago</span>
+    <button class="btn">↻ Refresh</button>
+    <button class="btn ico" title="Theme">◐</button>
+  </header>
+  <nav class="rail">
+    <a href="#"><span>▦</span>Overview</a>
+    <a href="#"><span>⚙</span>Services</a>
+    <a href="#" class="hide-p"><span>⛁</span>Databases</a>
+    <a href="#"><span>▣</span>Apps</a>
+    <a href="#"><span>⇄</span>Network</a>
+    <a href="#" class="hide-p"><span>⌂</span>Host</a>
+    <a href="#" class="hide-p"><span>≣</span>Logs</a>
+    <a href="#" class="on"><span>▤</span>Handbook</a>
+  </nav>
+  <main id="main">
+    <div class="crumb">pi-demo · Handbook</div>
+    <div class="head"><h1>Handbook</h1><span class="sub hide-p">what runs on this Pi and how a new app joins it, written from the latest readings</span></div>
+    <div class="tabbody" style="border-radius:var(--r-card)">
+      <div class="tbar"><span>Written 12:09 from readings of 11:05 to 12:05 · 9 sections · 312 lines</span><span class="sp"></span>
+        <button class="btn hide-p">Copy Markdown</button><button class="btn pri">⇩ Download .md</button></div>
+      <div class="privacy">⚠ Holds real names, ports and paths of this Pi. Keep it private: never commit it to a public repository. Values that look secret are masked.</div>
+      <div class="hb">
+        <nav class="toc" id="toc"><div class="th">Contents</div></nav>
+        <div>
+          <select class="tocsel" id="tocsel" aria-label="Go to section"></select>
+          <article class="doc" id="doc"></article>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+<script>
+const S = [
+ {id:'summary', t:'1. This Pi', n:'', html:`
+  <p class="asof">As of the host reading 12:05.</p>
+  <table><tbody>
+   <tr><th>Host</th><td><code>pi-demo</code> · Raspberry Pi 5 · Debian 13 (trixie) · arm64</td></tr>
+   <tr><th>Python</th><td>3.13 (system)</td></tr>
+   <tr><th>Disk</th><td>SD card 29 GB, 54 % used · backup stick <code>/mnt/backup</code> 117 GB, 12 % used</td></tr>
+   <tr><th>Memory</th><td>8 GB, 2.1 GB used</td></tr>
+   <tr><th>Reach</th><td>Tailscale (tailnet <code>example.ts.net</code>), one Cloudflare quick tunnel; no port forwarding on the router</td></tr>
+  </tbody></table>`},
+ {id:'apps', t:'2. Apps', n:'5', html:`
+  <p class="asof">As of the apps reading 12:05. "Your" apps come from <code>SDO_OWN_UNITS</code>.</p>
+  <table><thead><tr><th>App</th><th>Services and timers</th><th>Runs as</th><th>Port</th><th>Reached at</th><th>Folder</th><th>Version</th><th>Database</th></tr></thead><tbody>
+   <tr><td><b>app-one</b></td><td><code>app-one.service</code></td><td>app-one</td><td>127.0.0.1:7101</td><td>funnel :443 (public)</td><td><code>/opt/app-one</code></td><td>v1.4.2</td><td>app-one.db</td></tr>
+   <tr><td><b>app-two</b></td><td><code>app-two.service</code></td><td>app-two</td><td>127.0.0.1:7201</td><td>tailnet :8444</td><td><code>/srv/app-two</code></td><td>main @ 3f2a91c</td><td>—</td></tr>
+   <tr><td><b>app-three</b></td><td><code>app-three.service</code>, <code>app-three-backup.timer</code></td><td>app-three</td><td>127.0.0.1:7301</td><td>quick tunnel (random address)</td><td><code>/opt/app-three</code></td><td>v0.9.0</td><td>data.db</td></tr>
+   <tr><td><b>app-four</b></td><td><code>app-four-api.service</code>, <code>app-four-collector.service</code>, <code>app-four-collector.timer</code></td><td>app-four</td><td>127.0.0.1:7401</td><td>funnel :8443 (public)</td><td><code>/opt/app-four</code></td><td>v2.0.1</td><td>app-four.db</td></tr>
+   <tr><td><b>smartdevops</b></td><td><code>smartdevops.service</code> and 4 root helpers</td><td>smartdevops</td><td>127.0.0.1:8097</td><td>tailnet :8446</td><td><code>/opt/smartdevops</code></td><td>bc4944a</td><td>smartdevops.sqlite3</td></tr>
+  </tbody></table>`},
+ {id:'ports', t:'3. Ports in use and free', n:'', html:`
+  <p class="asof">As of the ports reading 12:05. Localhost ports are app ports; tailnet HTTPS ports are <code>tailscale serve</code> entries.</p>
+  <h3>Listening ports</h3>
+  <table><thead><tr><th>Port</th><th>Scope</th><th>Service</th></tr></thead><tbody>
+   <tr><td>22</td><td>every interface</td><td>ssh</td></tr>
+   <tr><td>445</td><td>every interface</td><td>smbd</td></tr>
+   <tr><td>7101, 7201, 7301, 7401</td><td>localhost</td><td>app-one, app-two, app-three, app-four</td></tr>
+   <tr><td>8097</td><td>localhost</td><td>smartdevops</td></tr>
+   <tr><td>20241</td><td>localhost</td><td>cloudflared (metrics)</td></tr>
+  </tbody></table>
+  <h3>Free for a new app</h3>
+  <ul>
+   <li>Local app port: <span class="free">7501</span> (next in the 7x01 pattern your apps use), also free: 7601, 7701.</li>
+   <li>Tailnet HTTPS port (<code>tailscale serve</code>): <span class="free">8445</span>, also free: 8447, 8448.</li>
+   <li>Public HTTPS port (Funnel allows only 443, 8443 and 10000): <span class="free">10000</span> is the last free one.</li>
+  </ul>`},
+ {id:'expo', t:'4. Exposure', n:'6', html:`
+  <p class="asof">As of the network reading 12:05.</p>
+  <table><thead><tr><th>Entry</th><th>Kind</th><th>Target</th><th>App</th></tr></thead><tbody>
+   <tr><td><code>https://pi-demo.example.ts.net/</code></td><td>funnel (public)</td><td>127.0.0.1:7101</td><td>app-one</td></tr>
+   <tr><td><code>https://pi-demo.example.ts.net:8443/</code></td><td>funnel (public)</td><td>127.0.0.1:7401</td><td>app-four</td></tr>
+   <tr><td><code>*.trycloudflare.com</code> (changes on restart)</td><td>quick tunnel (public)</td><td>localhost:7301</td><td>app-three</td></tr>
+   <tr><td><code>https://pi-demo.example.ts.net:8444/</code></td><td>tailnet</td><td>127.0.0.1:7201</td><td>app-two</td></tr>
+   <tr><td><code>https://pi-demo.example.ts.net:8446/</code></td><td>tailnet</td><td>127.0.0.1:8097</td><td>smartdevops</td></tr>
+   <tr><td><code>*:22</code>, <code>*:445</code></td><td>LAN</td><td>ssh, smbd</td><td>host</td></tr>
+  </tbody></table>`},
+ {id:'db', t:'5. Databases and backups', n:'4', html:`
+  <p class="asof">As of the databases reading 11:05.</p>
+  <table><thead><tr><th>Database</th><th>App</th><th>File</th><th>Size</th><th>Last backup</th></tr></thead><tbody>
+   <tr><td>app-one.db</td><td>app-one</td><td><code>/var/lib/app-one/app-one.db</code></td><td>42 MB</td><td>03:00 to <code>/mnt/backup/app-one</code></td></tr>
+   <tr><td>data.db</td><td>app-three</td><td><code>/srv/app-three/data.db</code></td><td>3 MB</td><td>02:30 by <code>app-three-backup.timer</code></td></tr>
+   <tr><td>app-four.db</td><td>app-four</td><td><code>/var/lib/app-four/app-four.db</code></td><td>210 MB</td><td><b>none</b></td></tr>
+   <tr><td>smartdevops.sqlite3</td><td>smartdevops</td><td><code>/var/lib/smartdevops/smartdevops.sqlite3</code></td><td>6 MB</td><td>03:15 to <code>/mnt/backup/smartdevops</code></td></tr>
+  </tbody></table>`},
+ {id:'host', t:'6. Host services', n:'6', html:`
+  <p class="asof">As of the apps reading 12:05.</p>
+  <ul>
+   <li><b>Tailscale</b> 1.90.4 · used by app-one, app-two, app-four, smartdevops</li>
+   <li><b>Cloudflare Tunnel</b> 2026.11.0 · quick tunnel to port 7301 · tunnel up</li>
+   <li><b>SSH</b> 10.0p1 · every interface :22</li>
+   <li><b>Samba</b> 4.22 · every interface :445</li>
+   <li><b>Mail (Exim)</b> 4.98 · localhost :25</li>
+   <li><b>Remote desktop</b> 0.10 · installed, not running</li>
+  </ul>`},
+ {id:'new', t:'7. Adding a new app', n:'', html:`
+  <p>How the apps on this Pi are set up today, read from the services above. Follow it unless there is a reason not to.</p>
+  <ol>
+   <li><b>User and folder.</b> Each app runs as its own system user without a login shell (<code>useradd --system --shell /usr/sbin/nologin app-five</code>); code in <code>/opt/app-five</code>, data in <code>/var/lib/app-five</code> (4 of 5 apps do this).</li>
+   <li><b>Port.</b> Listen on <code>127.0.0.1</code> only, on a free local port (now <code>7501</code>). Never on every interface.</li>
+   <li><b>systemd unit.</b> <code>app-five.service</code> with <code>User=app-five</code>, <code>Restart=on-failure</code>, <code>ProtectSystem=strict</code>, <code>NoNewPrivileges=true</code>; secrets in an <code>EnvironmentFile=</code> under <code>/etc/app-five/</code> (0600), never inline <code>Environment=</code>.</li>
+   <li><b>Reach.</b> Tailnet only: <code>tailscale serve --bg --https=8445 http://127.0.0.1:7501</code>. Public only if it must be: Funnel on <code>10000</code>, the last free Funnel port.</li>
+   <li><b>Health.</b> Answer <code>GET /api/health</code> (or <code>/health</code>) with 200, so the board can check it.</li>
+   <li><b>Database and backup.</b> SQLite in <code>/var/lib/app-five/</code>; a <code>app-five-backup.timer</code> that copies to <code>/mnt/backup/app-five</code> (the pattern of app-three).</li>
+   <li><b>Tell the board.</b> Add <code>app-five</code> to <code>SDO_OWN_UNITS</code> in <code>/etc/smartdevops/smartdevops.env</code> and restart SmartDevOps; add <code>uses</code> lines to <code>/etc/smartdevops/apps.conf</code> for outside services.</li>
+  </ol>
+  <h3>House rules (yours)</h3>
+  <div class="own"><p>From <code>/etc/smartdevops/handbook.md</code>, written by you: "Deploy with git pull in the repo folder and install.sh. Telegram alerts go through the app-four system channel."</p></div>`},
+ {id:'risk', t:'8. Needs a look now', n:'3', html:`
+  <p class="asof">The current "Needs a look" items.</p>
+  <ul>
+   <li><b>app-four.db has no backup</b> (Databases).</li>
+   <li><b>Cloudflare quick tunnel to app-three</b>: public without login, no fixed address (Network).</li>
+   <li><b>app-four-collector: 6 errors in 24 h</b>: ReadTimeout: bus adapter at 192.0.2.40:9999 did not answer in 5 s (Logs).</li>
+  </ul>`},
+ {id:'about', t:'9. About this handbook', n:'', html:`
+  <p>Written by SmartDevOps from its own readings each time it is opened or downloaded. It reads nothing new and changes nothing on the Pi. Values that look secret are masked; environment values, keys and tokens are never read.</p>
+  <p class="warnline">This file names real hosts, ports and paths. Keep it out of public repositories; give it to an agent by pasting it or from a private folder.</p>`},
+];
+const toc = document.getElementById('toc'), sel = document.getElementById('tocsel'), doc = document.getElementById('doc');
+doc.innerHTML = S.map((s) => `<h2 id="s-${s.id}">${s.t}</h2>${s.html}`).join('');
+toc.insertAdjacentHTML('beforeend', S.map((s, i) => `<a data-go="${s.id}" class="${i ? '' : 'on'}">${s.t}<em>${s.n}</em></a>`).join(''));
+sel.innerHTML = S.map((s) => `<option value="${s.id}">${s.t}</option>`).join('');
+function go(id) {
+  const el = document.getElementById('s-' + id);
+  document.getElementById('main').scrollTo({ top: el.offsetTop - 60, behavior: 'smooth' });
+  toc.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.go === id));
+}
+sel.onchange = () => go(sel.value);
+document.addEventListener('click', (ev) => {
+  const t = ev.target;
+  const g = t.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
+  const sz = t.closest('[data-size]');
+  if (sz) { document.getElementById('frame').className = 'frame ' + sz.dataset.size; document.querySelectorAll('[data-size]').forEach((x) => x.classList.toggle('on', x === sz)); return; }
+  const th = t.closest('[data-th]');
+  if (th) { document.documentElement.dataset.theme = th.dataset.th; document.querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('on', x === th)); }
+});
+</script>
+</body>
+</html>

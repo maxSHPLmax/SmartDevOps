@@ -88,14 +88,17 @@ HELPER_ALLOWED: dict[str, Spec] = {
 
 # S6 logs helper (D61 to D63): the journal of the last 24 hours, newest first, only the named fields.
 # `-o json` adds its own cursor and time fields; nothing else is returned.
-LOG_FIELDS = "PRIORITY,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT"
-LOG_ARGS = ("--since=-24h", "-o", "json", "--output-fields=" + LOG_FIELDS, "--no-pager", "--reverse", "-n", "5000")
+# S6b (D71, D72): 20000 lines and 16 MiB per call; the user service of a line from a user manager.
+LOG_FIELDS = "PRIORITY,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT"
+LOG_LINES = 20000
+LOG_OUTPUT = 16 * 1024 * 1024
+LOG_ARGS = ("--since=-24h", "-o", "json", "--output-fields=" + LOG_FIELDS, "--no-pager", "--reverse", "-n", str(LOG_LINES))
 LOGS_ALLOWED: dict[str, Spec] = {
     # every unit, kernel included, at warning and above
-    "logs-all": Spec(("/usr/bin/journalctl", "--priority=warning") + LOG_ARGS, timeout=30.0, max_output=4 * 1024 * 1024),
+    "logs-all": Spec(("/usr/bin/journalctl", "--priority=warning") + LOG_ARGS, timeout=60.0, max_output=LOG_OUTPUT),
     # one of your services at any priority (D63); the only extra argument is --unit=<name>.service
     "logs-unit": Spec(("/usr/bin/journalctl",) + LOG_ARGS, extra=("--unit=" + UNIT_NAME,), max_extra=1,
-                      timeout=30.0, max_output=4 * 1024 * 1024),
+                      timeout=60.0, max_output=LOG_OUTPUT),
 }
 
 

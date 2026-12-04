@@ -205,12 +205,12 @@ function logsTile(lg) {
   return h('div', { class: 'card' },
     h('div', { class: 'area-h' }, h('h2', { text: 'Latest errors' }), h('a', { class: 'more', href: '#/logs', text: 'Logs ›' })),
     h('div', { class: 'counts' },
-      h('span', { class: c.errors ? 'bad' : '' }, h('b', { text: String(c.errors) }), 'errors 24 h'),
+      h('span', { class: c.errors ? 'bad' : '' }, h('b', { text: String(c.errors) }), (c.limit || []).length ? 'errors 24 h · lower bound' : 'errors 24 h'),
       h('span', {}, h('b', { text: String(c.warnings) }), 'warnings'),
       h('span', {}, h('b', { text: String(c.own_apps_with_errors.length) }), 'apps with errors')),
     lg.top.length ? h('div', { class: 'rows' }, lg.top.map((g) => h('div', { class: 'row' },
       h('span', { class: `s ${g.level === 'err' ? 'bad' : 'warn'}` }),
-      h('div', { class: 'grow' }, h('div', { class: 'nm', text: (g.unit || '').replace(/\.service$/, '') }),
+      h('div', { class: 'grow' }, h('div', { class: 'nm', text: [g.unit, g.user_unit].filter(Boolean).map((u) => u.replace(/\.service$/, '')).join(' · ') }),
         h('div', { class: 'meta mono', text: `${g.last_seen ? localTime(g.last_seen) : '?'} · ${g.message}${g.n24 > 1 ? ` (×${g.n24})` : ''}`, title: g.message })),
       g.new ? h('span', { class: 'r' }, h('span', { class: 'pill p-info', text: 'new' })) : null)))
       : h('p', { class: 'muted', text: 'No error or warning in the last 24 hours.' }));

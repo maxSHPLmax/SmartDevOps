@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .mask import mask_log
 from .ports_helper import write_atomic
-from .run import LOGS_ALLOWED, UNIT_NAME, CommandFailed, CommandNotAllowed, Runner
+from .run import LOG_LINES, LOGS_ALLOWED, UNIT_NAME, CommandFailed, CommandNotAllowed, Runner
 from .store import iso, utcnow
 
 ENV_FILE = Path("/etc/smartdevops/smartdevops.env")
@@ -38,6 +38,7 @@ TRACE_START = "Traceback (most recent call last):"
 ERROR_WORD = re.compile(r"(?<![A-Za-z])(ERROR|CRITICAL)(?![A-Za-z])")
 WARN_WORD = re.compile(r"(?<![A-Za-z])(WARNING|WARN)(?![A-Za-z])")
 PRIO_NAME = {0: "emerg", 1: "alert", 2: "crit", 3: "err", 4: "warning"}
+USER_MANAGER = re.compile(r"user@\d{1,10}\.service")
 
 # Grouping (D64): parts that change between repeats of one message.
 NORMALIZE = (
@@ -100,7 +101,12 @@ def parse_journal(text: str) -> list[dict]:
             unit = "kernel"
         else:
             unit = d.get("_SYSTEMD_UNIT") or d.get("SYSLOG_IDENTIFIER") or "other"
-        out.append({"cursor": str(d.get("__CURSOR", "")), "us": us, "prio": prio, "unit": str(unit)[:200],
+        unit = str(unit)[:200]
+        # D72: a line of a user service is listed under its user manager and that service.
+        user_unit = d.get("_SYSTEMD_USER_UNIT")
+        if not (USER_MANAGER.fullmatch(unit) and isinstance(user_unit, str) and re.fullmatch(UNIT_NAME, user_unit)):
+            user_unit = None
+        out.append({"cursor": str(d.get("__CURSOR", "")), "us": us, "prio": prio, "unit": unit, "user_unit": user_unit,
                     "msg": _message(d.get("MESSAGE")).rstrip()})
     return out
 
@@ -140,7 +146,7 @@ def entries(records: list[dict], own: set[str]) -> list[dict]:
             j = i + 1
             while j < len(recs) and len(lines) < MAX_TRACE_LINES:
                 n = recs[j]
-                if n["unit"] != r["unit"]:
+                if n["unit"] != r["unit"] or n.get("user_unit") != r.get("user_unit"):
                     j += 1
                     if j - i > 4 * MAX_TRACE_LINES:
                         break
@@ -153,7 +159,7 @@ def entries(records: list[dict], own: set[str]) -> list[dict]:
                 j += 1
                 if n["msg"] and not n["msg"][:1].isspace() and not n["msg"].startswith(("During handling", "The above exception")):
                     break        # the exception line ends the traceback
-        out.append({"unit": r["unit"], "us": r["us"], "level": c[0], "why": c[1], "lines": lines})
+        out.append({"unit": r["unit"], "user_unit": r.get("user_unit"), "us": r["us"], "level": c[0], "why": c[1], "lines": lines})
     return out
 
 
@@ -178,10 +184,11 @@ def group(items: list[dict]) -> list[dict]:
     for e in items:
         lines = [mask_log(x) for x in e["lines"]]
         message = (lines[-1] if len(lines) > 1 else lines[0]).strip()[:MAX_MESSAGE] or "(empty message)"
-        gid = hashlib.sha1(("%s|%s|%s" % (e["unit"], e["level"], normalize(message))).encode()).hexdigest()[:12]
+        uu = e.get("user_unit")
+        gid = hashlib.sha1(("%s|%s|%s%s" % (e["unit"], e["level"], normalize(message), "|" + uu if uu else "")).encode()).hexdigest()[:12]
         g = groups.get(gid)
         if g is None:
-            g = groups[gid] = {"id": gid, "unit": e["unit"], "level": e["level"], "why": e["why"], "message": message,
+            g = groups[gid] = {"id": gid, "unit": e["unit"], "user_unit": uu, "level": e["level"], "why": e["why"], "message": message,
                                "count": 0, "first": e["us"], "last": e["us"], "hours": {}, "recent": [], "text": ""}
         g["count"] += 1
         h = _hour(e["us"])
@@ -202,7 +209,7 @@ def group(items: list[dict]) -> list[dict]:
 
 def collect(runner: Runner, env_file: Path = ENV_FILE) -> dict:
     own = own_units_from_env(env_file)
-    result = {"written_at": iso(utcnow()), "own_units": own, "groups": None, "lines": 0, "truncated": [], "errors": []}
+    result = {"written_at": iso(utcnow()), "own_units": own, "groups": None, "lines": 0, "limit": [], "errors": []}
     records: dict[str, dict] = {}
     calls = [("logs-all", [])] + [("logs-unit", ["--unit=" + u]) for u in own]
     ok = False
@@ -216,9 +223,11 @@ def collect(runner: Runner, env_file: Path = ENV_FILE) -> dict:
             result["errors"].append("%s%s exited %d" % (name, " " + args[0][7:] if args else "", res.returncode))
             continue
         ok = ok or name == "logs-all"
-        if res.truncated:
-            result["truncated"].append(args[0][7:] if args else "all units")
-        for r in parse_journal(res.stdout):
+        parsed = parse_journal(res.stdout)
+        # D71: a call that returns as many lines as its limit, or is cut at the output cap, may have missed older lines.
+        if res.truncated or len(parsed) >= LOG_LINES:
+            result["limit"].append(args[0][7:] if args else "all units")
+        for r in parsed:
             key = r["cursor"] or "%s|%s|%s" % (r["us"], r["unit"], r["msg"][:50])
             records.setdefault(key, r)
     result["lines"] = len(records)
@@ -237,7 +246,7 @@ def main() -> int:
     print("logs.json: %d lines read, %d groups (%d error, %d warning), %d own services%s%s" % (
         data["lines"], len(groups), sum(1 for g in groups if g["level"] == "err"),
         sum(1 for g in groups if g["level"] == "warn"), len(data["own_units"]),
-        (", cut at the size limit: " + ", ".join(data["truncated"])) if data["truncated"] else "",
+        (", line limit reached: " + ", ".join(data["limit"])) if data["limit"] else "",
         (", errors: " + "; ".join(data["errors"])) if data["errors"] else ""))
     return 0 if data["groups"] is not None else 1
 

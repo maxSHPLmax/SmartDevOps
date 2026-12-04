@@ -81,7 +81,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
             live = [g for g in lgv["snapshot"]["groups"] if g["n24"]]
             rank = lambda g: (g["level"] != "err", g["kind"] != "own", -(_ts(g.get("last_seen"))))
             data["logs"] = {"counts": lgv["counts"],
-                            "top": [{k: g.get(k) for k in ("unit", "app", "kind", "level", "message", "n24", "last_seen", "new")}
+                            "top": [{k: g.get(k) for k in ("unit", "user_unit", "app", "kind", "level", "message", "n24", "last_seen", "new")}
                                     for g in sorted(live, key=rank)[:3]]}
         if nwv.get("snapshot"):
             live = [e for e in nwv["snapshot"]["entries"] if not e.get("gone")]

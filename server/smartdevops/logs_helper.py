@@ -39,6 +39,8 @@ ERROR_WORD = re.compile(r"(?<![A-Za-z])(ERROR|CRITICAL)(?![A-Za-z])")
 WARN_WORD = re.compile(r"(?<![A-Za-z])(WARNING|WARN)(?![A-Za-z])")
 PRIO_NAME = {0: "emerg", 1: "alert", 2: "crit", 3: "err", 4: "warning"}
 USER_MANAGER = re.compile(r"user@\d{1,10}\.service")
+# D74: a user unit may be any unit type the user manager runs; init.scope is the manager itself.
+USER_UNIT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9@_.:\\-]{0,190}\.(?:service|scope|socket|timer|target)")
 
 # Grouping (D64): parts that change between repeats of one message.
 NORMALIZE = (
@@ -84,6 +86,18 @@ def _message(v) -> str:
     return v if isinstance(v, str) else ""
 
 
+def _user_unit_ok(v) -> bool:
+    return isinstance(v, str) and v != "init.scope" and bool(USER_UNIT_NAME.fullmatch(v))
+
+
+def user_unit_of(d: dict) -> str | None:
+    """D72, D74: the writing process's own user unit, else the unit the user manager reports on."""
+    for key in ("_SYSTEMD_USER_UNIT", "USER_UNIT"):
+        if _user_unit_ok(d.get(key)):
+            return d[key]
+    return None
+
+
 def parse_journal(text: str) -> list[dict]:
     """journalctl -o json lines -> [{cursor, us, prio, unit, msg}]; unknown fields are dropped here."""
     out = []
@@ -103,9 +117,7 @@ def parse_journal(text: str) -> list[dict]:
             unit = d.get("_SYSTEMD_UNIT") or d.get("SYSLOG_IDENTIFIER") or "other"
         unit = str(unit)[:200]
         # D72: a line of a user service is listed under its user manager and that service.
-        user_unit = d.get("_SYSTEMD_USER_UNIT")
-        if not (USER_MANAGER.fullmatch(unit) and isinstance(user_unit, str) and re.fullmatch(UNIT_NAME, user_unit)):
-            user_unit = None
+        user_unit = user_unit_of(d) if USER_MANAGER.fullmatch(unit) else None
         out.append({"cursor": str(d.get("__CURSOR", "")), "us": us, "prio": prio, "unit": unit, "user_unit": user_unit,
                     "msg": _message(d.get("MESSAGE")).rstrip()})
     return out

@@ -89,7 +89,8 @@ HELPER_ALLOWED: dict[str, Spec] = {
 # S6 logs helper (D61 to D63): the journal of the last 24 hours, newest first, only the named fields.
 # `-o json` adds its own cursor and time fields; nothing else is returned.
 # S6b (D71, D72): 20000 lines and 16 MiB per call; the user service of a line from a user manager.
-LOG_FIELDS = "PRIORITY,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT"
+# S6c (D74): USER_UNIT is the unit the user manager reports on in its own lines.
+LOG_FIELDS = "PRIORITY,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,USER_UNIT,SYSLOG_IDENTIFIER,MESSAGE,_TRANSPORT"
 LOG_LINES = 20000
 LOG_OUTPUT = 16 * 1024 * 1024
 LOG_ARGS = ("--since=-24h", "-o", "json", "--output-fields=" + LOG_FIELDS, "--no-pager", "--reverse", "-n", str(LOG_LINES))

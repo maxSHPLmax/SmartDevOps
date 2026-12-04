@@ -132,18 +132,22 @@ class CollectorTests(CollectorBase):
         self.assertFalse(any("tunnel down" in i["title"] for i in cn.attention(v)))
 
 
+def put_network(store, tunnel):
+    conn = store.open()
+    conn.execute("INSERT INTO snapshot (taken_at, kind, json) VALUES (?, 'network', ?)",
+                 (iso(NOW), json.dumps({"entries": [], "connections": [], "outside": [], "tunnel": tunnel})))
+    conn.commit()
+    conn.close()
+
+
 class HostRowTests(unittest.TestCase):
-    def note(self, tunnel):
+    def note(self, tunnel, later=None):
         tmp = support.TempDir()
         try:
             store = Store(tmp.path / "s.sqlite3")
             store.setup()
             if tunnel is not None:
-                conn = store.open()
-                conn.execute("INSERT INTO snapshot (taken_at, kind, json) VALUES (?, 'network', ?)",
-                             (iso(NOW), json.dumps({"entries": [], "connections": [], "outside": [], "tunnel": tunnel})))
-                conn.commit()
-                conn.close()
+                put_network(store, tunnel)
             ports = tmp.path / "ports.json"
             ports.write_text(json.dumps({**helper_data(tmp.path, network_conf=None), "written_at": iso(NOW)}), encoding="utf-8")
 
@@ -154,6 +158,8 @@ class HostRowTests(unittest.TestCase):
             ca.AppsCollector(store, run.Runner(run.ALLOWED, host_exec), own_units=("app-three",),
                              apps_file=tmp.path / "none.json", conf_file=tmp.path / "none.conf",
                              ports_file=ports, http_get=lambda p, path, t: 200, now=lambda: NOW).run_once()
+            if later is not None:
+                put_network(store, later)            # a network reading taken after the apps reading
             host = {x["unit"]: x for x in ca.apps_view(store, now=NOW)["snapshot"]["host"]}
             return host["cloudflared.service"]["note"]
         finally:
@@ -166,6 +172,28 @@ class HostRowTests(unittest.TestCase):
         self.assertEqual(self.note({"state": "unknown"}), base + "tunnel state unknown")
         self.assertEqual(self.note(None), base + "tunnel state unknown")
         self.assertNotIn("connections ", self.note({"state": "up", "connections": 1}).replace("connection to", ""))
+
+    def test_host_row_follows_a_later_network_reading(self):
+        base = "no routes declared (network.conf) · "
+        self.assertEqual(self.note(None, later={"state": "up", "connections": 1}), base + "tunnel up · 1 connection to Cloudflare")
+        self.assertEqual(self.note({"state": "up", "connections": 1}, later={"state": "down"}), base + "tunnel down")
+
+    def test_old_snapshot_note_is_replaced(self):
+        tmp = support.TempDir()
+        try:
+            store = Store(tmp.path / "s.sqlite3")
+            store.setup()
+            row = {"unit": "cloudflared.service", "active": "active", "note": "quick tunnel to port 5000 · no routes declared (network.conf) · tunnel state unknown"}
+            conn = store.open()
+            conn.execute("INSERT INTO snapshot (taken_at, kind, json) VALUES (?, 'apps', ?)",
+                         (iso(NOW), json.dumps({"apps": [], "deploys": [], "host": [row]})))
+            conn.commit()
+            conn.close()
+            put_network(store, {"state": "up", "connections": 2})
+            note = ca.apps_view(store, now=NOW)["snapshot"]["host"][0]["note"]
+            self.assertEqual(note, "quick tunnel to port 5000 · no routes declared (network.conf) · tunnel up · 2 connections to Cloudflare")
+        finally:
+            tmp.cleanup()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Unit S6c: name the user service from the manager's own lines
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "Please implement", 4 Dec 2026; D74)
 
 Depends on: S6b (merged into `main`)
 Kind: root helper (small)

@@ -61,6 +61,7 @@ class App:
         self.config = config
         self.auth = auth
         self.routes: dict[tuple[str, str], tuple[Handler, bool]] = {}
+        self.mcp = None          # AG-2: an mcp.Server; /mcp uses agent tokens, never the sign-in cookie
         self.get("/api/health", lambda r: (200, {"ok": True, "version": version()}), public=True)
         self.get("/api/me", lambda r: (200, {"signed_in": True, "version": version()}))
 
@@ -166,6 +167,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path.startswith("/api/"):
             return self._api("GET", path, None)
+        if path == "/mcp":       # AG-2: no event stream is offered (POST only)
+            return self.send_json(405, {"error": "POST only"}, {"Allow": "POST"})
         if path.startswith("/static/"):
             name = path[len("/static/"):]
             if not STATIC_NAME.match(name):
@@ -194,6 +197,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         if not 0 <= length <= MAX_BODY:
             return self.send_json(413, {"error": "body too large"})
         raw = self.rfile.read(length) if length else b""
+        if path == "/mcp":
+            return self._mcp(raw)
         try:
             body = json.loads(raw.decode("utf-8")) if raw else {}
         except (ValueError, UnicodeDecodeError):
@@ -216,6 +221,20 @@ class RequestHandler(BaseHTTPRequestHandler):
         if reason == "no-password":
             return self.send_json(409, {"error": "no-password"})
         return self.send_json(401, {"error": "wrong"})
+
+    def _mcp(self, raw: bytes) -> None:
+        """AG-2 (D86, D89): agent tokens only; the session cookie is never looked at here."""
+        if self.app.mcp is None:
+            return self.send_json(404, {"error": "not found"})
+        try:
+            status, body, extra = self.app.mcp.handle(raw, self.headers)
+        except Exception:  # never leak a traceback to an agent
+            log.exception("error in POST /mcp")
+            status, body, extra = 500, {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": "internal error"}}, {}
+        if body is None:
+            self._headers(status, "application/json; charset=utf-8", 0, extra)
+            return
+        self.send_json(status, body, extra)
 
     def _api(self, method: str, path: str, body: object) -> None:
         route = self.app.routes.get((method, path))

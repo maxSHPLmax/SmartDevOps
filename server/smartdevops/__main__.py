@@ -142,6 +142,17 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
                         {"Content-Disposition": 'attachment; filename="handbook-%s-%s.md"' % (name, doc["written_at"][:10])})
 
     app.get("/api/handbook", handbook_json)
+
+    # AG-2: the read-only MCP endpoint for agents (D86 to D96) and its page data
+    from . import agents, mcp
+    app.mcp = mcp.Server(store, config.handbook_file)
+
+    def agents_view(r):
+        host = r.h.headers.get("Host") or "<this board>"
+        return 200, {"endpoint": "https://%s/mcp" % host, "tools": [{"name": t["name"], "description": t["description"]} for t in mcp.TOOLS],
+                     "versions": list(mcp.SUPPORTED), "tokens": agents.list_tokens(store), "calls": agents.recent_calls(store)}
+
+    app.get("/api/agents", agents_view)
     app.get("/api/handbook.md", handbook_md)
 
     def refresh(_r):
@@ -164,9 +175,45 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
     return app
 
 
+def agent_token(config, argv: list[str]) -> int:
+    """AG-2 (D88): tokens are made and removed only on the Pi, as the smartdevops user."""
+    from . import agents
+    store = Store(config.db_path)
+    store.setup()
+    if argv[:1] == ["list"] and len(argv) == 1:
+        rows = agents.list_tokens(store)
+        for t in rows:
+            print("%-40s made %s  last used %s" % (t["name"], t["created_at"], t["last_used_at"] or "never"))
+        if not rows:
+            print("No agent token yet. Add one: smartdevops-agent-token add <name>")
+        return 0
+    if len(argv) == 2 and argv[0] == "add":
+        try:
+            token = agents.add_token(store, argv[1])
+        except agents.TokenError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print("Token for %s (shown once; it is stored only as a hash):" % argv[1])
+        print()
+        print("  " + token)
+        print()
+        print("On the computer where the agent runs (user settings, never a project's .mcp.json):")
+        print('  claude mcp add --scope user --transport http smartdevops https://<this board>/mcp --header "Authorization: Bearer %s"' % token)
+        return 0
+    if len(argv) == 2 and argv[0] == "remove":
+        if agents.remove_token(store, argv[1]):
+            print("Removed %s." % argv[1])
+            return 0
+        print("No token named %s." % argv[1], file=sys.stderr)
+        return 1
+    print("Use: smartdevops-agent-token add <name> | remove <name> | list", file=sys.stderr)
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="smartdevops", description="Read-only board of the Pi backend.")
-    p.add_argument("command", choices=["serve", "migrate", "set-password", "backup", "version"])
+    p.add_argument("command", choices=["serve", "migrate", "set-password", "backup", "version", "agent-token"])
+    p.add_argument("args", nargs="*", help="agent-token: add <name> | remove <name> | list")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
@@ -197,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print("Password set. Every open session was signed out.")
         return 0
+    if args.command == "agent-token":
+        return agent_token(config, args.args)
     if args.command == "backup":
         try:
             path = run_backup(config.db_path, config.backup_dir, config.backup_keep)

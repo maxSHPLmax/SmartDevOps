@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal) and AG-1 (infrastructure handbook). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook) and AG-2 (read-only agent access over MCP). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -103,6 +103,22 @@ The root logs helper (`smartdevops-logs.service`, `.timer`, `.path`: about hourl
 ### Handbook (AG-1)
 
 The Handbook page (and `GET /api/handbook.md`, a Markdown download) is written on request from the board's latest readings: this Pi, apps, ports in use and the next free ones (local app port, `tailscale serve` port, Funnel ports), exposure, databases and backups, host services, a checklist for adding a new app filled with live values, and the current "Needs a look" items. It reads nothing new and stores nothing. Your own notes go in `/etc/smartdevops/handbook.md` (optional, root-owned, readable by the app; `install.sh` copies only `handbook.md.example`); they appear under "House rules". **The handbook names real hosts, ports and paths: keep it private and never commit it to a public repository.** Give it to an agent by pasting it or from a private folder.
+
+### Agent access (AG-2)
+
+An agent (Claude Code in another project) can ask the board for the same facts as the Handbook through a read-only MCP endpoint at `https://<board on the tailnet>/mcp`. Tools: `handbook`, `free_ports`, `check_port`, `apps`, `needs_a_look`; none changes anything. Each agent gets its own token, made on the Pi and shown once:
+
+```
+sudo smartdevops-agent-token add laptop-claude
+```
+
+On the computer where the agent runs, add it to **your user settings** (never a project's `.mcp.json`, which may be committed):
+
+```
+claude mcp add --scope user --transport http smartdevops https://<board on the tailnet>/mcp --header "Authorization: Bearer <token>"
+```
+
+`sudo smartdevops-agent-token list` shows names and last use; `remove <name>` revokes one. The Handbook page's Agent access tab shows the tokens and the calls of the last 7 days (tool and argument names only). The endpoint answers MCP revisions 2025-03-26, 2025-06-18 and 2025-11-25 (D96).
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

@@ -36,7 +36,9 @@ Read-only board of the Pi it runs on. Python 3.11+ standard library, SQLite, pla
 | `logs_helper.py` | S6 root helper: two `journalctl` calls (`logs-all`, `logs-unit`), levels, traceback joining, grouping and masking, written atomically to `logs.json`. Reads only the `SDO_OWN_UNITS` line of the env file. |
 | `collect_logs.py` | S6 collector `logs`: merges the helper's 24-hour groups into 7 days of hourly counts, samples, view and "Needs a look" (see below). |
 | `handbook.py` | AG-1: the infrastructure handbook built on request from the latest views (`build`) as sections of blocks, and `to_markdown`; free-port suggestions; reads only the optional house-rules file. |
-| `__main__.py` | `serve`, `migrate`, `set-password`, `backup`, `version`. |
+| `agents.py` | AG-2: agent tokens (SHA-256 hashes), the `/mcp` checks (Origin, lock-out, rate limit) and the call log. |
+| `mcp.py` | AG-2: the read-only MCP server (JSON-RPC over POST, no streaming, no session) and its five tools. |
+| `__main__.py` | `serve`, `migrate`, `set-password`, `backup`, `version`, `agent-token`. |
 
 ## Store
 
@@ -155,6 +157,10 @@ API: `GET /api/logs`, masked. `POST /api/refresh` also runs `logs`. `/api/overvi
 
 API: `GET /api/handbook` (JSON, plus `lines`) and `GET /api/handbook.md` (`text/markdown`, `Content-Disposition: attachment; filename="handbook-<host>-<date>.md"`, `no-store`), both behind sign-in. `web.Raw` lets a route answer with something other than JSON.
 
+## Agent access (AG-2, D86 to D96)
+
+`POST /mcp` is routed in `web.py` before the cookie check to `mcp.Server.handle(raw, headers)`; `GET /mcp` answers 405. Checks in order: an `Origin` header must be `https://<Host>` or `http://<Host>` (else 403); a lock after 5 bad tokens within a minute (429 for 5 minutes); `Authorization: Bearer <token>` looked up by SHA-256 and compared in constant time (else 401 with `WWW-Authenticate`); at most 60 calls a minute per token (429 with `Retry-After`). The session cookie is never read on `/mcp`, and a bearer token opens nothing else. One JSON-RPC 2.0 message per POST (a batch is -32600, bad JSON -32700); methods `initialize`, `ping`, `tools/list`, `tools/call`, notifications (202, no body); others -32601. Supported revisions `2025-11-25`, `2025-06-18`, `2025-03-26` (D96): `initialize` answers the requested one if known, else the newest; an `MCP-Protocol-Version` header naming another revision gets HTTP 400 with -32022 and the list. Tools read `handbook.gather` (the same views as the handbook) and return one text item starting "As of …" (Markdown for `handbook`, JSON otherwise), masked with `mask_obj` and `mask_log`; bad arguments give `isError`. Migration 0004 adds `agent_token` and `agent_call`; each call is logged with time, token name, method, tool, argument names and result, kept 7 days, and updates the token's `last_used_at`. Tokens are made, listed and removed only by `python3 -m smartdevops agent-token add|remove|list`, run through the root wrapper `/usr/local/bin/smartdevops-agent-token` that `install.sh` writes. `GET /api/agents` (signed in) gives the endpoint as the browser sees it, the tools, the tokens (no hash) and the last 50 calls (the token name is sent as `agent`, because a key named like a secret is masked).
+
 ## Front end (`web/`)
 
 One page shell (`index.html`) and a sign-in page, ES modules without a build step. The look is DMCockpit's look A (mock 03, D30, unit UI-1): top bar (logo, host, snapshot age, Refresh, theme, sign-out), an icon rail with labels that becomes the bottom bar under 760 px, light grey or dark page with white or dark panels, 13 px text. Dark by default; the theme choice is kept in `localStorage` (`sdo-theme`).
@@ -173,7 +179,7 @@ One page shell (`index.html`) and a sign-in page, ES modules without a build ste
 | `host.js` | S4: Host page (D43): KPI tiles; view buttons All, Problems, Remote access, Sharing; table and detail panel with unit, state, version, listens and which apps use it. |
 | `network.js` | S5: Network page (mock 08): KPI tiles; view buttons All, Public, LAN, Problems; tabs Entry points (banner for a new public entry, table, detail panel), Connections (in, out, scope bar, internet peers), Outside services (connected, last seen, not seen in 24 h). Re-reads 70 s after Refresh. |
 | `logs.js` | S6: Logs page (mock 09): KPI tiles (errors and warnings in 24 h, your apps with errors, system, errors per day over 7 days); view buttons All, Errors, Warnings, Your apps, System; tabs Messages (filter box, table, detail panel with hourly bars, the masked latest text, recent times and a `journalctl` command with Copy) and By service. On a phone the list first, then the detail with a back button. The Logs menu entry shows the count of error groups. Re-reads 70 s after Refresh. |
-| `handbook.js` | AG-1: Handbook page (mock 10): toolbar with Copy Markdown and Download .md, privacy banner, contents list (a drop-down on a phone) that scrolls to a section, the document drawn from the server's blocks with `h()` (backtick code and bold turned into elements; no HTML or Markdown parsing). |
+| `handbook.js` | AG-1 and AG-2: folder tabs Handbook and Agent access (`#/handbook/agents`, mock 11: connect steps with Copy, tools, tokens, recent calls). Handbook tab (mock 10): toolbar with Copy Markdown and Download .md, privacy banner, contents list (a drop-down on a phone) that scrolls to a section, the document drawn from the server's blocks with `h()` (backtick code and bold turned into elements; no HTML or Markdown parsing). |
 | `app.css` | Tokens and components of mock 03. |
 
 `tests/test_frontend.py` checks that no HTML file has an inline handler, inline script or style attribute, and that no script parses HTML (`innerHTML` and the like) or sets `on*` properties.

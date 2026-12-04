@@ -145,6 +145,14 @@ else
   echo "    no $ETC/network.conf: the Network page shows no Cloudflare routes. See $ETC/network.conf.example."
 fi
 
+say "Handbook house rules $ETC/handbook.md (optional, D80; never created or overwritten here)"
+run install -m 0644 "$HERE/handbook.md.example" "$ETC/handbook.md.example"
+if [ -f "$ETC/handbook.md" ]; then
+  echo "    $ETC/handbook.md exists (shown under House rules on the Handbook page)"
+else
+  echo "    no $ETC/handbook.md: the Handbook has no house rules. See $ETC/handbook.md.example (root-owned, mode 0644)."
+fi
+
 say "systemd units and the set-password command"
 for f in smartdevops.service smartdevops-backup.service smartdevops-backup.timer \
          smartdevops-ports.service smartdevops-ports.timer smartdevops-ports.path \

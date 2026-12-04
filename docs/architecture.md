@@ -35,6 +35,7 @@ Read-only board of the Pi it runs on. Python 3.11+ standard library, SQLite, pla
 | `collect_network.py` | S5 collector `network`: entry points, target answers, new and gone marks, connections per service, outside services (see below). |
 | `logs_helper.py` | S6 root helper: two `journalctl` calls (`logs-all`, `logs-unit`), levels, traceback joining, grouping and masking, written atomically to `logs.json`. Reads only the `SDO_OWN_UNITS` line of the env file. |
 | `collect_logs.py` | S6 collector `logs`: merges the helper's 24-hour groups into 7 days of hourly counts, samples, view and "Needs a look" (see below). |
+| `handbook.py` | AG-1: the infrastructure handbook built on request from the latest views (`build`) as sections of blocks, and `to_markdown`; free-port suggestions; reads only the optional house-rules file. |
 | `__main__.py` | `serve`, `migrate`, `set-password`, `backup`, `version`. |
 
 ## Store
@@ -148,6 +149,12 @@ The root logs helper (`logs_helper.py`, `smartdevops-logs.service` with `.timer`
 
 API: `GET /api/logs`, masked. `POST /api/refresh` also runs `logs`. `/api/overview` gains `logs` (counts and the top 3 groups, errors and your apps first) for the "Latest errors" tile.
 
+## Handbook (AG-1, D76 to D84)
+
+`handbook.build(store, handbook_file, now)` calls the existing view functions (host overview, services, databases, apps, network, logs) and returns `{written_at, host, privacy, sections}`: nine sections with fixed ids and titles, each with `as_of` (the snapshot time), `count` and `blocks` (`h3`, `p`, `ul`, `ol`, `table`, `note`, `warn`, `quote`; text may hold backtick code and double-star bold). A missing snapshot gives a "No reading yet." note, so headings never move. Free ports: busy ports are the services' listens plus LAN entries; the local app port follows the step-100 pattern of your apps' ports when they share one, else the next ports above the highest (8000 when none), never below 1024; `tailscale serve` ports from 8443 upward skip 443, 8443, 10000 and used ones; Funnel lists which of 443, 8443, 10000 are free. The "Adding a new app" checklist is fixed text filled with those ports, the backup mount and "x of y apps" counts. The house-rules file (`SDO_HANDBOOK_FILE`, default `/etc/smartdevops/handbook.md`, at most 20 KB) becomes `quote` blocks. "Needs a look now" combines the same items as the overview. The whole result goes through `mask_obj` and every text through `mask_log`. Nothing is stored and no command runs.
+
+API: `GET /api/handbook` (JSON, plus `lines`) and `GET /api/handbook.md` (`text/markdown`, `Content-Disposition: attachment; filename="handbook-<host>-<date>.md"`, `no-store`), both behind sign-in. `web.Raw` lets a route answer with something other than JSON.
+
 ## Front end (`web/`)
 
 One page shell (`index.html`) and a sign-in page, ES modules without a build step. The look is DMCockpit's look A (mock 03, D30, unit UI-1): top bar (logo, host, snapshot age, Refresh, theme, sign-out), an icon rail with labels that becomes the bottom bar under 760 px, light grey or dark page with white or dark panels, 13 px text. Dark by default; the theme choice is kept in `localStorage` (`sdo-theme`).
@@ -166,6 +173,7 @@ One page shell (`index.html`) and a sign-in page, ES modules without a build ste
 | `host.js` | S4: Host page (D43): KPI tiles; view buttons All, Problems, Remote access, Sharing; table and detail panel with unit, state, version, listens and which apps use it. |
 | `network.js` | S5: Network page (mock 08): KPI tiles; view buttons All, Public, LAN, Problems; tabs Entry points (banner for a new public entry, table, detail panel), Connections (in, out, scope bar, internet peers), Outside services (connected, last seen, not seen in 24 h). Re-reads 70 s after Refresh. |
 | `logs.js` | S6: Logs page (mock 09): KPI tiles (errors and warnings in 24 h, your apps with errors, system, errors per day over 7 days); view buttons All, Errors, Warnings, Your apps, System; tabs Messages (filter box, table, detail panel with hourly bars, the masked latest text, recent times and a `journalctl` command with Copy) and By service. On a phone the list first, then the detail with a back button. The Logs menu entry shows the count of error groups. Re-reads 70 s after Refresh. |
+| `handbook.js` | AG-1: Handbook page (mock 10): toolbar with Copy Markdown and Download .md, privacy banner, contents list (a drop-down on a phone) that scrolls to a section, the document drawn from the server's blocks with `h()` (backtick code and bold turned into elements; no HTML or Markdown parsing). |
 | `app.css` | Tokens and components of mock 03. |
 
 `tests/test_frontend.py` checks that no HTML file has an inline handler, inline script or style attribute, and that no script parses HTML (`innerHTML` and the like) or sets `on*` properties.

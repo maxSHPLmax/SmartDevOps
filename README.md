@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) and S6 (Logs page: errors and warnings from the journal). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal) and AG-1 (infrastructure handbook). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -99,6 +99,10 @@ Whether the Cloudflare tunnel is connected comes from cloudflared itself (S5c, D
 ### Logs (S6)
 
 The root logs helper (`smartdevops-logs.service`, `.timer`, `.path`: about hourly and on Refresh) runs two allow-listed `journalctl` calls for the last 24 hours that return only time, priority, unit, identifier and message: every unit at warning and above, and each of your services (`SDO_OWN_UNITS`) at any priority. For your services a line also counts as an error when it starts a Python traceback or has `ERROR` or `CRITICAL` as its level word, and as a warning with `WARNING`, because systemd stores stderr at priority 6 (D63). Repeats are grouped (numbers, addresses, ids and paths ignored), a traceback is one entry, and every text is masked (key=value, bearer tokens, URL credentials, JWT-like strings, e-mail addresses, long hex or base64 runs) before `/var/lib/smartdevops-logs/logs.json` is written. Of the env file the helper reads only the `SDO_OWN_UNITS` line. The Logs page keeps 7 days of hourly counts per group; an error of your app in 24 h is a warning in "Needs a look", a kernel under-voltage or out-of-memory kill a problem. `check.sh` shows the helper's last run. Each call reads at most 20000 lines (16 MiB); when one reaches that limit the page says the counts are a lower bound (S6b, D71). A line of a user service is shown under its user manager and that service, such as "user@1000 · app-five-vnc" (D72).
+
+### Handbook (AG-1)
+
+The Handbook page (and `GET /api/handbook.md`, a Markdown download) is written on request from the board's latest readings: this Pi, apps, ports in use and the next free ones (local app port, `tailscale serve` port, Funnel ports), exposure, databases and backups, host services, a checklist for adding a new app filled with live values, and the current "Needs a look" items. It reads nothing new and stores nothing. Your own notes go in `/etc/smartdevops/handbook.md` (optional, root-owned, readable by the app; `install.sh` copies only `handbook.md.example`); they appear under "House rules". **The handbook names real hosts, ports and paths: keep it private and never commit it to a public repository.** Give it to an agent by pasting it or from a private folder.
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

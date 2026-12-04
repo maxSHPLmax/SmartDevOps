@@ -1,0 +1,5 @@
+How I deploy: git pull in the app's repository folder, then run its install script. Never edit files under /opt by hand.
+
+Alerts go to the system channel of app-one (synthetic example). Ask before opening a new public port.
+
+New apps get a backup timer on day one. Keep databases under /var/lib/<app>/.

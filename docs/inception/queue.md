@@ -11,3 +11,4 @@ s4-apps
 s5-network
 s5b-quick-tunnel
 s5c-tunnel-ready
+s6-logs

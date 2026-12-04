@@ -15,8 +15,8 @@ Index of proposed and open work. The decision log and the briefs win.
 | S6 Logs (mock 09, D61 to D69) | Built (D70), deployed and seen on the Pi 4 Dec 2026 |
 | S6b logs line limit and user services (D71, D72) | Built (D73), deployed 4 Dec 2026; limit works, user service not named (D74) |
 | S6c user service from `USER_UNIT` (D74) | Built (D75), deployed and checked on the Pi 4 Dec 2026 |
-| AG-1 handbook (mock 10, D76 to D84) | Approved 4 Dec 2026; brief `units/ag-1-handbook.md` proposed, build record D85 reserved |
-| AG-2 agent access | Proposed (D27); after AG-1 (D29) |
+| AG-1 handbook (mock 10, D76 to D84) | Built (D85), deployed and checked on the Pi 4 Dec 2026 |
+| AG-2 agent access | Rules proposed 4 Dec 2026, mock 11 (`mocks/11-agent-access.html`); waiting for the owner |
 | OPS-1 runner and board | Proposed (D9) |
 | install.sh: serve entry not created on first install | Open (D22); the step now checks and reports (D28) |
 | Open questions | Q-S3-2, Q-S3b-1, Q-S3b-2, Q-S4-2, Q-UI1-1 (in their briefs) |

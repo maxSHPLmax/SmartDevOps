@@ -24,6 +24,22 @@ class FrontEndTests(unittest.TestCase):
                 self.assertNotIn(banned, text, "%s uses %s" % (p.name, banned))
             self.assertIsNone(re.search(r"\.on[a-z]+\s*=", text), "%s sets an on* property" % p.name)
 
+    def test_every_module_parses(self):
+        """ALERT-1 lesson: `node --check x.js` does not parse ES modules, so a stray bracket passed unseen.
+        Each module is checked as .mjs when Node is on the PATH (skipped otherwise)."""
+        import shutil
+        import subprocess
+        import tempfile
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            for p in self.files(".js"):
+                copy = support.Path(tmp) / (p.stem + ".mjs")
+                copy.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+                r = subprocess.run([node, "--check", str(copy)], capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 0, "%s does not parse: %s" % (p.name, r.stderr[-300:]))
+
     def test_table_keeps_column_choice_per_table(self):
         text = (WEB / "table.js").read_text(encoding="utf-8")
         self.assertIn("sdo.cols.", text)

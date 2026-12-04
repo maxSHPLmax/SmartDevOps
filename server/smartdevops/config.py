@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 LOOPBACK = ("127.0.0.1", "::1", "localhost")
@@ -28,6 +29,12 @@ class Config:
     apps_conf: Path = Path("/etc/smartdevops/apps.conf")
     logs_file: Path = Path("/var/lib/smartdevops-logs/logs.json")
     handbook_file: Path = Path("/etc/smartdevops/handbook.md")
+    # ALERT-1 (D101, D103): Telegram bot token and chat id (never shown or logged), summary time, quiet hours, cap
+    telegram_token: str = field(default="", repr=False)
+    telegram_chat: str = field(default="", repr=False)
+    alert_summary: str = "07:00"
+    alert_quiet: str = "23:00-07:00"
+    alert_max_per_day: int = 6
 
     @property
     def db_path(self) -> Path:
@@ -79,6 +86,16 @@ def load(env: dict | None = None) -> Config:
         value = env.get(env_key, "").strip()
         if value:
             kw[kw_key] = Path(value)
+    kw["telegram_token"] = env.get("SDO_TELEGRAM_TOKEN", "").strip()
+    kw["telegram_chat"] = env.get("SDO_TELEGRAM_CHAT", "").strip()
+    for env_key, kw_key, pattern in (("SDO_ALERT_SUMMARY", "alert_summary", r"\d{2}:\d{2}"),
+                                     ("SDO_ALERT_QUIET", "alert_quiet", r"\d{2}:\d{2}-\d{2}:\d{2}|")):
+        value = env.get(env_key, "").strip()
+        if value or (kw_key == "alert_quiet" and env_key in env):   # an empty quiet setting means none
+            if not re.fullmatch(pattern, value):
+                raise ConfigError("%s must look like %s" % (env_key, "07:00" if kw_key == "alert_summary" else "23:00-07:00 (or empty for none)"))
+            kw[kw_key] = value
+    kw["alert_max_per_day"] = max(1, _int(env, "SDO_ALERT_MAX_PER_DAY", 6))
     web = env.get("SDO_WEB_DIR", "").strip()
     if web:
         kw["web_dir"] = Path(web)

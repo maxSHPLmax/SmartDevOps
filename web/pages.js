@@ -1,4 +1,5 @@
 // Page registry: one module per page.
+import { alerts } from './alerts.js';
 import { apps } from './apps.js';
 import { h } from './dom.js';
 import { databases } from './databases.js';
@@ -13,7 +14,7 @@ const more = {
   title: 'More',
   render(view) {
     view.append(h('div', { class: 'card' }, h('div', { class: 'rows' },
-      ['databases', 'host', 'logs', 'handbook'].map((p) => h('a', { class: 'row', href: `#/${p}` },
+      ['databases', 'host', 'logs', 'handbook', 'alerts'].map((p) => h('a', { class: 'row', href: `#/${p}` },
         h('span', { class: 'nm', text: pages[p].title }), h('span', { class: 'r muted', text: '›' }))))));
   },
 };
@@ -27,5 +28,6 @@ export const pages = {
   host,
   logs,
   handbook,
+  alerts,
   more,
 };

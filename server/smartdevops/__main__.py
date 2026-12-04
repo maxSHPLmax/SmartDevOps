@@ -22,7 +22,7 @@ def _ts(text) -> float:
         return 0.0
 
 
-def build_app(config, collector=None, services=None, databases=None, apps=None, network=None, logs=None, start=False):
+def build_app(config, collector=None, services=None, databases=None, apps=None, network=None, logs=None, alerts=None, start=False):
     """Build the app with every unit's routes. Later units hook in here."""
     import os
 
@@ -153,6 +153,32 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
                      "versions": list(mcp.SUPPORTED), "tokens": agents.list_tokens(store), "calls": agents.recent_calls(store)}
 
     app.get("/api/agents", agents_view)
+
+    # ALERT-1: Telegram alerts with counts and area names only (D99 to D107)
+    if alerts is None:
+        alerts = make_alerts(config, store)
+    app.alerts = alerts
+    app.get("/api/alerts", lambda r: (200, alerts.view()))
+
+    def mute(r):
+        b = r.body if isinstance(r.body, dict) else {}
+        key = b.get("id")
+        if not isinstance(key, str) or not key:
+            return 400, {"error": "id needed"}
+        days = b.get("days", 7)
+        if not isinstance(days, int) or isinstance(days, bool):
+            return 400, {"error": "days must be a whole number"}
+        return (200, {"ok": True}) if alerts.mute(key, days) else (404, {"error": "no open item with that key"})
+
+    def unmute(r):
+        b = r.body if isinstance(r.body, dict) else {}
+        key = b.get("id")
+        if not isinstance(key, str) or not key:
+            return 400, {"error": "id needed"}
+        return (200, {"ok": True}) if alerts.unmute(key) else (404, {"error": "no open item with that key"})
+
+    app.post("/api/alerts/mute", mute)
+    app.post("/api/alerts/unmute", unmute)
     app.get("/api/handbook.md", handbook_md)
 
     def refresh(_r):
@@ -172,7 +198,23 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         apps.start()
         network.start()
         logs.start()
+        alerts.start()
     return app
+
+
+def make_alerts(config, store):
+    from . import alerts
+    return alerts.Engine(store, token=config.telegram_token, chat=config.telegram_chat, summary=config.alert_summary,
+                         quiet=config.alert_quiet, max_per_day=config.alert_max_per_day)
+
+
+def alert_test(config) -> int:
+    """D106: one test message from the Pi; prints 'sent' or the short reason (never the token)."""
+    store = Store(config.db_path)
+    store.setup()
+    ok, reason = make_alerts(config, store).test()
+    print(reason)
+    return 0 if ok else 1
 
 
 def agent_token(config, argv: list[str]) -> int:
@@ -212,7 +254,7 @@ def agent_token(config, argv: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="smartdevops", description="Read-only board of the Pi backend.")
-    p.add_argument("command", choices=["serve", "migrate", "set-password", "backup", "version", "agent-token"])
+    p.add_argument("command", choices=["serve", "migrate", "set-password", "backup", "version", "agent-token", "alert-test"])
     p.add_argument("args", nargs="*", help="agent-token: add <name> | remove <name> | list")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -244,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print("Password set. Every open session was signed out.")
         return 0
+    if args.command == "alert-test":
+        return alert_test(config)
     if args.command == "agent-token":
         return agent_token(config, args.args)
     if args.command == "backup":

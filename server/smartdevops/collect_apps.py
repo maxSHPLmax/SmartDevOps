@@ -356,12 +356,7 @@ class AppsCollector:
             return None
 
     def _latest(self, kind: str) -> dict | None:
-        conn = self.store.open()
-        try:
-            row = conn.execute("SELECT json FROM snapshot WHERE kind = ? ORDER BY id DESC LIMIT 1", (kind,)).fetchone()
-        finally:
-            conn.close()
-        return json.loads(row[0]) if row else None
+        return _latest_snapshot(self.store, kind)
 
     def read_helper(self) -> dict:
         try:
@@ -432,9 +427,10 @@ class AppsCollector:
                 n = len(routes.get("items") or [])
                 qt = ports.get("quick_tunnel")
                 quick = "quick tunnel to port %s · " % qt["port"] if isinstance(qt, dict) and qt.get("ok") and qt.get("port") else ""
-                note = (quick + ("%d route%s declared" % (n, "" if n == 1 else "s") if routes.get("declared")
-                                 else "no routes declared (network.conf)")
-                        + " · " + tunnel_text((self._latest("network") or {}).get("tunnel")))
+                # The tunnel state is added by apps_view from the latest network reading (D59), so the row
+                # never lags one reading behind the Network page.
+                note = quick + ("%d route%s declared" % (n, "" if n == 1 else "s") if routes.get("declared")
+                                else "no routes declared (network.conf)")
             rows.append({
                 "unit": unit, "name": base(unit), "label": label, "kind": kind,
                 "active": p.get("ActiveState"), "sub": p.get("SubState"),
@@ -622,6 +618,15 @@ def app_problems(app: dict, deploys: list[dict]) -> list[dict]:
     return out
 
 
+def _latest_snapshot(store: Store, kind: str) -> dict | None:
+    conn = store.open()
+    try:
+        row = conn.execute("SELECT json FROM snapshot WHERE kind = ? ORDER BY id DESC LIMIT 1", (kind,)).fetchone()
+    finally:
+        conn.close()
+    return json.loads(row[0]) if row else None
+
+
 def apps_view(store: Store, now: datetime | None = None) -> dict:
     now = now or utcnow()
     conn = store.open()
@@ -632,6 +637,14 @@ def apps_view(store: Store, now: datetime | None = None) -> dict:
     if not row:
         return {"snapshot": None}
     snap = json.loads(row[1])
+    tunnel = None
+    for x in snap.get("host") or []:
+        if x.get("unit") == "cloudflared.service":
+            if tunnel is None:
+                net = _latest_snapshot(store, "network") or {}
+                tunnel = tunnel_text(net.get("tunnel"))
+            base_note = (x.get("note") or "").split(" · tunnel ")[0]       # older snapshots carried a stale state
+            x["note"] = base_note + " · " + tunnel
     by_name = {a["name"]: a for a in snap["apps"]}
     for a in snap["apps"]:
         a["state"] = state_of(a)

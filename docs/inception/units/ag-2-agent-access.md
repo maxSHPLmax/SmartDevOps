@@ -62,3 +62,4 @@ Write tools; MCP resources and prompts; streaming answers; sessions; a public en
 - (A) Build rules 1 and 2 as written for 2025-03-26, 2025-06-18 and 2025-11-25. Answer a 2026-07-28 request with 400 `UnsupportedProtocolVersionError` listing those three, so a client can fall back. Check with the real Claude Code on the PC (acceptance criterion 11) and add 2026-07-28 later if it does not fall back.
 - (B) Also implement 2026-07-28 now (no handshake, header and `_meta` checks, `resultType`). This needs the full 2026-07-28 schema, which was only partly read.
 Not decided by the builder.
+**Answer (owner, 4 Dec 2026): option A (D96).**

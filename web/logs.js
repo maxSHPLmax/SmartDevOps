@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { refreshAll } from './apps.js';
 import { h } from './dom.js';
+import { markBlock, pageMarks } from './guide.js';
 import { columnsButton, dataTable } from './table.js';
 import { folderTabs, viewButtons } from './tabs.js';
 import { fresh, localTime, setLogsBadge } from './util.js';
@@ -88,6 +89,7 @@ function detail(g) {
     h('button', { class: 'btn back', type: 'button', 'data-act': 'back' }, '‹ Messages'),
     h('div', { class: 'ph' }, lvTag(g), h('h3', { text: name(g) }),
       h('span', { class: 'r' }, g.kind === 'own' ? h('a', { href: '#/apps', text: `app ${g.app || short(g.unit)}` }) : h('span', { class: 'dim', text: KIND[g.kind] || g.kind }))),
+    markBlock(g.marks),
     h('dl', { class: 'kv' },
       kv('Times', h('span', {}, h('b', { text: String(g.n24) }), ` in 24 h · ${g.n7} in 7 d`)),
       kv('Last seen', g.last_seen ? localTime(g.last_seen, true) : null),
@@ -111,17 +113,13 @@ function messagesTab(snap) {
   const list = live.filter(matches);
   if (!selected || !list.some((g) => g.id === selected)) selected = (list[0] || {}).id || null;
   const helper = snap.helper || {};
-  const errs = [...(helper.errors || [])];
-  const limit = helper.limit || helper.truncated || [];
   const searchBox = h('input', { class: 'search', type: 'search', placeholder: 'Filter messages', value: search, 'aria-label': 'Filter messages' });
   searchBox.addEventListener('input', () => { search = searchBox.value; drawKeepFocus(); });
   return [
     h('div', { class: 'tbar' },
       h('span', { text: `Read ${helper.written_at ? localTime(helper.written_at) : '?'} · last 24 h · warning and above, plus error lines of your apps · masked before storing` }),
       h('span', { class: 'spacer' }), searchBox, columnsButton('logs-msg')),
-    errs.length ? h('p', { class: 'pad warn', text: `Logs helper: ${errs.join('; ')}` }) : null,
-    limit.length ? h('p', { class: 'pad warn', text: `Line limit reached for ${limit.join(', ')}: counts are a lower bound, older lines were not read.` }) : null,
-    !helper.ok && snap.read ? h('p', { class: 'pad warn', text: 'The last logs reading failed; the groups shown are from the reading before.' }) : null,
+    pageMarks(data),
     live.length ? h('div', { class: `split logs ${opened ? 'open' : ''}` },
       h('div', {},
         dataTable('logs-msg', { columns: MSG_COLUMNS, rows: list, rowKey: (g) => g.id, selected }),
@@ -221,6 +219,7 @@ async function load() {
 
 export const logs = {
   title: 'Logs',
+  redraw() { draw(); },
   subtitle: 'errors and warnings from the journal, last 24 hours, repeated messages grouped',
   async render(v, sub) {
     view = v;

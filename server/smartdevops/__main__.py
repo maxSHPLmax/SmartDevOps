@@ -28,7 +28,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
 
     import re
 
-    from . import collect_apps, collect_databases, collect_host, collect_logs, collect_network, collect_services, guide, handbook
+    from . import collect_apps, collect_databases, collect_host, collect_logs, collect_network, collect_services, guide, handbook, marks
     from .web import App, Raw
 
     store = Store(config.db_path)
@@ -125,11 +125,12 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         return data
 
     app.get("/api/overview", lambda r: (200, overview_payload()))
-    app.get("/api/services", lambda r: (200, collect_services.services_view(store)))
-    app.get("/api/databases", lambda r: (200, collect_databases.databases_view(store)))
-    app.get("/api/apps", lambda r: (200, collect_apps.apps_view(store)))
-    app.get("/api/network", lambda r: (200, collect_network.network_view(store)))
-    app.get("/api/logs", lambda r: (200, collect_logs.logs_view(store)))
+    # GUIDE-1b (D125): every mark on a page carries its kind and guidance
+    app.get("/api/services", lambda r: (200, marks.services(collect_services.services_view(store))))
+    app.get("/api/databases", lambda r: (200, marks.databases(collect_databases.databases_view(store))))
+    app.get("/api/apps", lambda r: (200, marks.apps(collect_apps.apps_view(store))))
+    app.get("/api/network", lambda r: (200, marks.network(collect_network.network_view(store))))
+    app.get("/api/logs", lambda r: (200, marks.logs(collect_logs.logs_view(store))))
 
     # AG-1: the infrastructure handbook, put together on request from the latest snapshots (D76 to D84)
     def handbook_json(_r):

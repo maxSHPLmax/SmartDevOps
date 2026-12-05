@@ -328,3 +328,20 @@ pre.logtext{font-family:var(--mono);font-size:11.5px;line-height:1.4;margin:0 12
   .agcols{grid-template-columns:minmax(0,1fr);padding:0 0 8px}
   .tbar>span:first-child{width:100%}
 }
+/* GUIDE-1b (mock 14): verdict, dotted words, marks in detail panes and mark cards */
+.verdict{display:flex;gap:10px;align-items:flex-start;border-radius:var(--r-card);padding:8px 12px;margin:8px 0 4px;border:1px solid var(--line);font-size:13px;line-height:1.5}
+.verdict b{white-space:nowrap}
+.v-now{background:var(--bad-soft);border-color:transparent}.v-now b{color:var(--bad)}
+.v-soon{background:var(--warn-soft);border-color:transparent}.v-soon b{color:var(--warn)}
+.v-fine{background:var(--ok-soft);border-color:transparent}.v-fine b{color:var(--ok)}
+.v-info{background:var(--soft)}.v-info b{color:var(--muted)}
+.word{border-bottom:1px dotted var(--muted);cursor:help}
+.wexp{color:var(--muted);font-size:12px}
+.vpill{margin-left:6px;flex:none}
+.marks{border-top:1px solid var(--line);margin-top:6px}
+.marks .mark{display:flex;gap:8px;align-items:center;padding:10px 12px 0;font-size:12px}
+.marks .guide{padding-left:12px;border-top:0}
+.markcard{margin-top:10px}
+.markcard .rows .row{display:flex;gap:8px;align-items:flex-start;padding:7px 4px}
+.markcard .s{margin-top:5px}
+@media (max-width:700px){.verdict{flex-direction:column;gap:2px}.verdict b{white-space:normal}.guide{padding-left:10px}.gcmd .where{display:none}.gchg{margin-left:0}}

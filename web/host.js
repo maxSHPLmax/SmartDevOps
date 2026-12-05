@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { refreshAll } from './apps.js';
 import { h } from './dom.js';
+import { markBlock } from './guide.js';
 import { columnsButton, dataTable } from './table.js';
 import { viewButtons } from './tabs.js';
 import { fresh, localTime, since } from './util.js';
@@ -69,6 +70,7 @@ function detail(x) {
   return h('aside', { class: 'panel detail' },
     h('div', { class: 'ph' }, h('span', { class: `s ${dot(x)}` }), h('h3', { text: x.label }),
       h('span', { class: 'r' }, h('span', { class: 'pill p-mute', text: 'host' }))),
+    markBlock(x.marks),
     h('dl', { class: 'kv' },
       kv('Unit', h('span', { class: 'mono', text: x.unit })),
       kv('State', `${x.active || 'unknown'}${x.sub ? ` (${x.sub})` : ''}${x.since ? ` since ${localTime(x.since, true)}` : ''} · ${x.restarts ?? 0} restarts`),
@@ -135,6 +137,7 @@ async function load() {
 
 export const host = {
   title: 'Host',
+  redraw() { draw(); },
   subtitle: 'the system services your apps rely on: state, version, where they listen',
   async render(v) {
     view = v;

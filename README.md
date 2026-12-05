@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP), ALERT-1 (Telegram alerts) and GUIDE-1 (what to do for each item that needs a look). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP), ALERT-1 (Telegram alerts), GUIDE-1 (what to do for each item that needs a look) and GUIDE-1b (plain guidance for every mark on every page). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -133,6 +133,15 @@ Summary time, quiet hours (they hold the summary and reminders, not new problems
 ### What to do (GUIDE-1)
 
 Click an item in "Needs a look" (overview) or on the Alerts page to see what it means, commands to check the cause and commands to fix it, each with a Copy button; fixes that change the Pi start with `sudo` and say so. The board runs nothing: you run the commands in an SSH window. The texts are written into the board for each kind of item (`server/smartdevops/guide.py`), with your names filled in; agents get the same text through the `needs_a_look` tool.
+
+GUIDE-1b makes the guidance plain and puts it everywhere:
+
+- Every item and every mark first answers **"Is it serious?"**: act now, look soon, usually fine, or for information, with one sentence on what it means for you. In "Needs a look" this shows as a pill next to the item.
+- Then **what the board saw** (the real address, file, unit or number), **what it means** in plain words, and the commands to check and fix. Each command's note says what to look for in its output.
+- Technical words (systemd, timer, port, LAN, funnel, tunnel, WAL, journal...) are dotted: click or tap one for a short explanation.
+- A health check or a public entry is explained by its answer: 404 means "running, wrong address", 401/403 a login, 3xx a redirect, 5xx an error inside the app, no answer "down or stuck".
+- On Services, Host, Databases, Apps, Network and Logs, the detail pane of a marked row explains the mark the same way. Marks of rows without a detail pane (timers, deploys, copies) and of the page itself (a failed reading, a settings line not understood, the line limit) are listed in a card that opens like "Needs a look".
+- Log messages are explained from a fixed table of common ones (connection refused, timed out, permission denied, no space, address in use, name resolution, certificate, database locked, out of memory, under-voltage, Python traceback, systemd failure lines); other messages get a general text.
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

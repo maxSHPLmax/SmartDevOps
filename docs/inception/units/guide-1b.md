@@ -1,6 +1,6 @@
 # Unit GUIDE-1b: plain guidance for every item and every mark on every screen
 
-**Status: proposed** (waiting for the owner's approval of mock 14 and D121 to D128, then "please implement")
+**Status: decisions approved** (owner: "Approve both", 5 Dec 2026); waiting for "please implement"
 
 Depends on: GUIDE-1 and DB-OWN (merged into `main`)
 Kind: server (guidance texts, kinds for page marks) and front end (all pages)

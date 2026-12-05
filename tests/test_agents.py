@@ -166,7 +166,8 @@ class ToolTests(Live):
         self.assertTrue(any(i["title"] == "app-four: 3 errors in 24 h" for i in items))
         self.assertEqual(set(items[0]), {"level", "area", "title", "why", "kind", "what_to_do"})      # GUIDE-1
         logs = [i for i in items if i["kind"] == "logs-app-errors"][0]
-        self.assertTrue(logs["what_to_do"]["means"].startswith("app-four wrote errors"))
+        self.assertTrue(logs["what_to_do"]["seen"].startswith("app-four wrote"))          # GUIDE-1b: what the board saw
+        self.assertIn(logs["what_to_do"]["serious"]["level"], ("now", "soon", "fine", "info"))
 
     def test_answers_are_masked(self):
         conn = self.store.open()

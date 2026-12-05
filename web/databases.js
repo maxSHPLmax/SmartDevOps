@@ -3,6 +3,7 @@
 // Everything comes from the root databases helper: sizes, settings, the schema and checks, never rows.
 import { api } from './api.js';
 import { h } from './dom.js';
+import { markBlock, marksCard, pageMarks } from './guide.js';
 import { columnsButton, dataTable } from './table.js';
 import { folderTabs, viewButtons } from './tabs.js';
 import { ago, bytes, fresh, localTime } from './util.js';
@@ -113,13 +114,13 @@ function detail(d) {
   return h('aside', { class: 'panel detail' },
     h('div', { class: 'ph' }, h('span', { class: `s ${dotClass(d)}` }), h('h3', { text: d.name }),
       h('span', { class: 'r' }, h('span', { class: 'pill p-info', text: d.app }))),
+    markBlock(d.marks),
     h('dl', { class: 'kv' },
       kv('File', h('span', { class: 'mono wrap', text: d.path })),
       kv('Found', `${d.found === 'listed' ? 'from the list file' : 'automatically'}${d.first_seen ? `, ${localTime(d.first_seen, true)}` : ''} · ${d.in_use_by ? `held open by ${d.in_use_by}` : d.app_from === 'folder' ? `app ${d.app} by its folder (the file is not kept open)` : 'not in use'}`),
       d.gone ? kv('Gone', `not found since ${localTime(d.gone_since, true)}; leaves this page after 7 days`) : null,
       d.error && d.error.startsWith('changed while reading') ? kv('Last read', 'the app wrote while it was read; the result was thrown away and is read again within the hour') : null,
       d.read_mode === 'immutable' && !d.error ? kv('Read as', 'a snapshot of the file (immutable mode; the app does not keep it open), checked unchanged afterwards') : null,
-      d.problems.length ? kv('Needs a look', h('span', { class: dotClass(d) === 'bad' ? 'bad' : 'warn', text: d.problems.join('; ') })) : null,
       kv('Size', d.exists ? `${bytes(d.size)}${d.wal_size ? ` (WAL ${bytes(d.wal_size)})` : ''}${d.growth_7d !== null && d.growth_7d !== undefined ? ` · ${signed(d.growth_7d)} in 7 days` : ''}` : null),
       kv('Changed', d.mtime ? localTime(d.mtime, true) : null),
       kv('Mode', d.journal_mode ? `${d.journal_mode.toUpperCase()} · page ${bytes(d.page_size)} · ${d.encoding || ''}` : null),
@@ -146,12 +147,11 @@ function listTab(snap) {
   const list = snap.databases.filter(matches)
     .sort((a, b) => (!!a.gone - !!b.gone) || (b.problems.length > 0) - (a.problems.length > 0) || (!!b.new - !!a.new) || a.name.localeCompare(b.name));
   if (!selected || !snap.databases.some((d) => d.name === selected)) selected = (list[0] || {}).name;
-  const errors = (snap.helper || {}).errors || [];
   return [
     h('div', { class: 'tbar' }, readLine(), h('span', { class: 'spacer' }),
       h('input', { class: 'search', id: 'db-q', placeholder: 'Filter by name or app', 'aria-label': 'Filter by name or app', value: query }),
       h('button', { class: 'btn', type: 'button', 'data-act': 'refresh' }, 'Refresh'), columnsButton('databases')),
-    errors.length ? h('p', { class: 'pad warn', text: `List file: ${errors.join('; ')}` }) : null,
+    pageMarks(data),
     snap.databases.length ? h('div', { class: 'split' },
       h('div', {},
         dataTable('databases', { columns: DB_COLUMNS, rows: list, rowKey: (d) => d.name, selected }),
@@ -268,6 +268,7 @@ function copiesTab(snap) {
       h('div', { class: 'cards-s' }, rows.map((f) => h('div', { class: 'mrow' },
         h('div', { class: 'l1' }, h('span', { class: 'mono wrap', text: f.path })),
         h('div', { class: 'l2', text: [f.kind, f.belongs_to ? `of ${f.belongs_to}` : null, bytes(f.size), localTime(f.mtime, true)].filter(Boolean).join(' · ') })))),
+      marksCard('What the marks mean', rows, (f) => f.path),
       h('div', { class: 'tfoot' }, h('span', { text: `Searched ${search ? search.roots.join(', ') : '/var/lib, /srv, /opt, /home'}${search && search.stopped ? ` (stopped early: ${search.stopped})` : ''}. Not looked at: hidden folders, caches and system data. Hide a file with an "ignore /path" line in databases.conf.` }))),
   ];
 }
@@ -337,6 +338,7 @@ async function load() {
 
 export const databases = {
   title: 'Databases',
+  redraw() { draw(); },
   subtitle: 'SQLite files of the apps, opened read-only; rows are never read',
   async render(v, sub) {
     view = v;

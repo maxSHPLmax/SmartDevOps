@@ -39,7 +39,8 @@ Read-only board of the Pi it runs on. Python 3.11+ standard library, SQLite, pla
 | `agents.py` | AG-2: agent tokens (SHA-256 hashes), the `/mcp` checks (Origin, lock-out, rate limit) and the call log. |
 | `mcp.py` | AG-2: the read-only MCP server (JSON-RPC over POST, no streaming, no session) and its five tools. |
 | `alerts.py` | ALERT-1: the alert engine (item keys, fixed message templates, timing, mutes, page data) and the Telegram sender. |
-| `guide.py` | GUIDE-1: what to do for each kind of "Needs a look" item (means, check, fix, caution), commands shell-quoted. |
+| `guide.py` | GUIDE-1 and GUIDE-1b: plain guidance for each kind of item or page mark (serious, seen, means, check, fix, caution, words), health answers by code, log message patterns, commands shell-quoted. |
+| `marks.py` | GUIDE-1b: adds `marks` (kind, label, level, subject, guide) to each marked row of the Services, Apps/Host, Databases, Network and Logs API answers, and `page_marks` for the page itself. |
 | `__main__.py` | `serve`, `migrate`, `set-password`, `backup`, `version`, `agent-token`, `alert-test`. |
 
 ## Store
@@ -173,6 +174,37 @@ API: `GET /api/handbook` (JSON, plus `lines`) and `GET /api/handbook.md` (`text/
 
 Every "Needs a look" item carries `kind` (a fixed string such as `unit-failed`, `net-bypass`, `db-no-backup`; 30 kinds) and `subject` (the details: unit, port, database, path, app, services), set where the item is raised in the six collectors (database kinds come from `_db_kind` on the problem text, app kinds from `app_problems`). Field names avoid anything the masking treats as secret. `guide.guide(item)` returns `{means, check: [{cmd, note}], fix: [{cmd, note, changes}], caution, page}` or None for an unknown kind; every value in a command goes through `shlex.quote` (ports through `int`), and a fix that starts with `sudo` is marked `changes`. `/api/overview` adds `guide` to each attention item, `alerts.Engine.view` matches open items to the current list by key and adds theirs, and the MCP tool `needs_a_look` adds `kind` and `what_to_do`. `web/guide.js` draws the panel (Copy buttons, "changes the Pi") and keeps which items are open across the overview's minute refresh. `tests/test_guide.py` scans the collectors for every kind they can raise and fails if one has no guidance.
 
+### Plain guidance on every page (GUIDE-1b, D121 to D128)
+
+`guide.guide_for(kind, subject, page)` returns `{serious: {level, label, pill, text}, seen, means, check, fix, caution, page, words}`. `level` is one of `now`, `soon`, `fine`, `info`. `words` lists the terms from `WORDS` that the texts use, with their explanation, found by whole-word matching that skips addresses. `guide(item)` wraps it for attention items. 44 kinds:
+
+- the 30 of GUIDE-1, rewritten;
+- `host-not-running`;
+- `db-changed-while-reading`, `db-not-opened`, `db-too-slow`, `db-gone`, `db-leftover`, `db-column-changed`;
+- `net-lan-own`, `net-answer`, `net-entry-gone`, `net-outside-error`;
+- `logs-group`, `logs-line-limit`;
+- `helper-error`.
+
+**Answer texts.** `answer_guide` serves both `app-health` and `net-answer`; the text and level depend on the answer: no answer, 404, 401/403, 3xx, 5xx, slow, or another code.
+
+**Log messages.** `logs-group` takes the first matching entry of `LOG_PATTERNS`. Its seriousness depends on four things: the line's level, whether the service is the owner's or the system's, the count in 24 h, and whether the message is new.
+
+**Marks.** `marks.py` turns the stored snapshots into marks on each API request; nothing new is stored. The five page routes in `__main__.py` pass their view through it. The host collector, services collector and logs collector add a few more subject fields (percent, flags, restart count, message) for the texts.
+
+**Front end.** `app.js` handles `copycmd`, `word` (shows a word's explanation in place) and `gmark` (opens a mark in a card, then `page.redraw()`) for every page.
+
+**Tests.** `tests/test_guide.py` checks:
+
+- every kind raised in the collectors and `marks.py` has guidance;
+- the new shape;
+- the answer texts;
+- every log pattern;
+- words;
+- quoting;
+- masking;
+- the marks of each page from synthetic views;
+- the five page APIs.
+
 ## Front end (`web/`)
 
 One page shell (`index.html`) and a sign-in page, ES modules without a build step. The look is DMCockpit's look A (mock 03, D30, unit UI-1): top bar (logo, host, snapshot age, Refresh, theme, sign-out), an icon rail with labels that becomes the bottom bar under 760 px, light grey or dark page with white or dark panels, 13 px text. Dark by default; the theme choice is kept in `localStorage` (`sdo-theme`).
@@ -192,7 +224,7 @@ One page shell (`index.html`) and a sign-in page, ES modules without a build ste
 | `network.js` | S5: Network page (mock 08): KPI tiles; view buttons All, Public, LAN, Problems; tabs Entry points (banner for a new public entry, table, detail panel), Connections (in, out, scope bar, internet peers), Outside services (connected, last seen, not seen in 24 h). Re-reads 70 s after Refresh. |
 | `logs.js` | S6: Logs page (mock 09): KPI tiles (errors and warnings in 24 h, your apps with errors, system, errors per day over 7 days); view buttons All, Errors, Warnings, Your apps, System; tabs Messages (filter box, table, detail panel with hourly bars, the masked latest text, recent times and a `journalctl` command with Copy) and By service. On a phone the list first, then the detail with a back button. The Logs menu entry shows the count of error groups. Re-reads 70 s after Refresh. |
 | `handbook.js` | AG-1 and AG-2: folder tabs Handbook and Agent access (`#/handbook/agents`, mock 11: connect steps with Copy, tools, tokens, recent calls). Handbook tab (mock 10): toolbar with Copy Markdown and Download .md, privacy banner, contents list (a drop-down on a phone) that scrolls to a section, the document drawn from the server's blocks with `h()` (backtick code and bold turned into elements; no HTML or Markdown parsing). |
-| `guide.js` | GUIDE-1: the opening "What to do" panel for a Needs-a-look item (overview and Alerts page), Copy per command. |
+| `guide.js` | GUIDE-1 and GUIDE-1b: the guidance panel (verdict box, what the board saw, what it means, Copy per command, dotted words), the verdict pill, `markBlock` for detail panes and `marksCard`/`pageMarks` for marks without a detail pane. |
 | `alerts.js` | ALERT-1: Alerts page (mock 12): tiles, "Off" banner without settings, open items with Mute 7 d / Unmute, sent messages with exact text, phone preview, rules. |
 | `app.css` | Tokens and components of mock 03. |
 

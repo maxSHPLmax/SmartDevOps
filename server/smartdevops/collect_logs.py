@@ -324,13 +324,16 @@ def attention(view: dict) -> list[dict]:
             by_app.setdefault(g.get("app") or g["unit"], []).append(g)
         if g["unit"] == "kernel" and KERNEL_BAD.search(g.get("message") or ""):
             items.append({"level": "bad", "area": "Logs", "title": "Kernel: %s" % g["message"][:80],
-                          "kind": "kernel-power" if "volt" in (g.get("message") or "").lower() else "kernel-oom", "subject": {},
+                          "kind": "kernel-power" if "volt" in (g.get("message") or "").lower() else "kernel-oom",
+                          "subject": {"message": g["message"][:200], "n24": g["n24"]},
                           "why": "%d time%s in 24 h%s" % (g["n24"], "" if g["n24"] == 1 else "s",
                                                            " · check the power supply" if "volt" in g["message"].lower() else "")})
     for app, gs in sorted(by_app.items()):
         n = sum(g["n24"] for g in gs)
         latest = max(gs, key=lambda g: g.get("last_seen") or "")
         items.append({"level": "warn", "area": "Logs", "title": "%s: %d error%s in 24 h" % (app, n, "" if n == 1 else "s"),
-                      "kind": "logs-app-errors", "subject": {"app": app, "units": sorted({g["unit"] for g in gs})},
+                      "kind": "logs-app-errors", "subject": {"app": app, "units": sorted({g["unit"] for g in gs}), "n24": n,
+                                                              "message": latest["message"][:200], "unit": latest["unit"],
+                                                              "first_seen": min((g.get("first_seen") or "~") for g in gs)},
                       "why": latest["message"][:120]})
     return items

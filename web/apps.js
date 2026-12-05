@@ -2,6 +2,7 @@
 // Version and deploys come from the root apps helper (git metadata only); health is one local GET (D42).
 import { api } from './api.js';
 import { h } from './dom.js';
+import { markBlock, marksCard, pageMarks } from './guide.js';
 import { columnsButton, dataTable } from './table.js';
 import { folderTabs, viewButtons } from './tabs.js';
 import { ago, bytes, fresh, localTime, since, until } from './util.js';
@@ -118,8 +119,8 @@ function detail(a) {
   return h('aside', { class: 'panel detail' },
     h('div', { class: 'ph' }, h('span', { class: `s ${level(a)}` }), h('h3', { text: a.name }),
       h('span', { class: 'r' }, h('span', { class: 'pill p-info', text: 'yours' }))),
+    markBlock(a.marks),
     h('dl', { class: 'kv' },
-      a.problems.length ? kv('Needs a look', h('span', { class: level(a), text: a.problems.map((p) => p.text).join('; ') })) : null,
       kv('Version', v.text ? h('span', {}, v.tag ? h('span', { class: 'mono', text: v.tag }) : null, v.tag ? ' · ' : null,
         v.commit ? h('span', {}, 'commit ', h('span', { class: 'mono', text: v.commit.slice(0, 7) })) : h('span', { class: 'mono', text: v.text }),
         v.branch ? h('span', {}, ' on ', h('span', { class: 'mono', text: v.branch })) : null,
@@ -150,13 +151,12 @@ function listTab(snap) {
   const list = snap.apps.filter(matches)
     .sort((a, b) => (b.problems.length > 0) - (a.problems.length > 0) || a.name.localeCompare(b.name));
   if (!selected || !snap.apps.some((a) => a.name === selected)) selected = (list[0] || {}).name;
-  const errors = [...((snap.helper || {}).errors || []), ...(snap.conf_errors || [])];
   return [
     h('div', { class: 'tbar' }, h('span', { text: `Read ${data.taken_at ? localTime(data.taken_at) : '?'} · health checked on each reading · read-only.` }),
       h('span', { class: 'spacer' }),
       h('input', { class: 'search', id: 'app-q', placeholder: 'Filter by name', 'aria-label': 'Filter by name', value: query }),
       h('button', { class: 'btn', type: 'button', 'data-act': 'refresh' }, 'Refresh'), columnsButton('apps')),
-    errors.length ? h('p', { class: 'pad warn', text: errors.join('; ') }) : null,
+    pageMarks(data),
     snap.apps.length ? h('div', { class: 'split' },
       h('div', {},
         dataTable('apps', { columns: APP_COLUMNS, rows: list, rowKey: (a) => a.name, selected }),
@@ -188,7 +188,8 @@ function deploysTab(snap) {
       h('div', { class: 'cards-s' }, rows.map((d) => h('div', { class: 'mrow' },
         h('div', { class: 'l1' }, h('span', { class: `s ${d.restarted === false ? 'warn' : 'ok'}` }), d.app,
           h('span', { class: 'r muted', text: localTime(d.at, true) })),
-        h('div', { class: 'l2', text: `${d.from ? `${d.from} → ` : ''}${d.to}${d.restarted === false ? ' · not restarted since' : ''}` }))))),
+        h('div', { class: 'l2', text: `${d.from ? `${d.from} → ` : ''}${d.to}${d.restarted === false ? ' · not restarted since' : ''}` })))),
+      marksCard('What the marks mean', rows, (d) => d.app)),
   ];
 }
 
@@ -259,6 +260,7 @@ export async function refreshAll(reload) {
 
 export const apps = {
   title: 'Apps',
+  redraw() { draw(); },
   subtitle: 'your apps: version, deploys, where they are reached, health',
   async render(v, sub) {
     view = v;

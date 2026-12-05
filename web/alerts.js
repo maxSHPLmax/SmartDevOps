@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { h } from './dom.js';
 import { localTime } from './util.js';
-import { guideActions, guideId, guidePanel } from './guide.js';
+import { guideActions, guideId, guidePanel, seriousPill } from './guide.js';
 
 let view = null;
 let data = null;
@@ -50,7 +50,7 @@ function draw() {
             data.open.length ? h('table', { class: 'agt' },
               h('thead', {}, h('tr', {}, ['Level', 'Area', 'Item', 'Since', 'Alert', ''].map((x, i) => h('th', { class: i === 3 ? 'hide-s' : null, text: x })))),
               h('tbody', {}, data.open.flatMap((o) => [h('tr', { class: 'grow-row', 'data-act': 'guide', 'data-gid': guideId(o) },
-                h('td', {}, h('span', { class: 'chev', text: openIds.has(guideId(o)) ? '▾ ' : '▸ ' }), lvl(o.level)), h('td', { class: 'nw', text: o.area }), h('td', { text: o.title }),
+                h('td', {}, h('span', { class: 'chev', text: openIds.has(guideId(o)) ? '▾ ' : '▸ ' }), lvl(o.level)), h('td', { class: 'nw', text: o.area }), h('td', {}, o.title, o.guide ? ' ' : null, seriousPill(o.guide)),
                 h('td', { class: 'hide-s', text: localTime(o.since, true) }), h('td', {}, alertState(o)),
                 h('td', {}, h('button', { class: 'btn sm', type: 'button', 'data-act': o.muted_until ? 'unmute' : 'mute', 'data-id': o.id }, o.muted_until ? 'Unmute' : 'Mute 7 d'))),
               openIds.has(guideId(o)) ? h('tr', { class: 'gtr' }, h('td', { colspan: '6' }, guidePanel(o))) : null].filter(Boolean))))

@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { refreshAll } from './apps.js';
 import { h } from './dom.js';
+import { markBlock, pageMarks } from './guide.js';
 import { columnsButton, dataTable } from './table.js';
 import { folderTabs, viewButtons } from './tabs.js';
 import { fresh, localTime } from './util.js';
@@ -86,12 +87,12 @@ function entryDetail(e) {
   return h('aside', { class: 'panel detail' },
     h('div', { class: 'ph' }, kindTag(e), h('h3', { class: 'mono', text: e.entry }),
       h('span', { class: 'r' }, e.new ? h('span', { class: 'pill p-bad', text: 'NEW' }) : e.gone ? h('span', { class: 'pill p-mute', text: 'gone' }) : null)),
+    markBlock(e.marks),
     h('dl', { class: 'kv' },
       kv('Reach', (KIND[e.kind] || KIND.lan).name),
       e.kind !== 'lan' ? kv('Target', h('span', { class: 'mono', text: e.target || '' })) : null,
       kv('Listening', e.unit ? h('span', { class: 'mono', text: e.unit }) : e.process ? h('span', { class: 'mono', text: e.process }) : null),
       kv('App', e.app ? h('a', { href: '#/apps', text: e.app }) : null),
-      e.level ? kv('Needs a look', h('span', { class: e.level, text: e.why })) : null,
       e.kind !== 'lan' ? kv('Answers', a && a.level ? `${a.status === null || a.status === undefined ? 'no answer' : a.status}${a.ms !== null && a.ms !== undefined ? ` · ${a.ms} ms` : ''} at ${localTime(a.at)} (${a.from || 'GET /'})`
         : a && a.note ? a.note : null) : kv('Answers', 'not checked (LAN ports are only listed)'),
       e.declared ? kv('Declared', `network.conf line ${e.line}`) : null,
@@ -113,12 +114,11 @@ function entriesTab(snap) {
     || ((order[x.reach] ?? 3) - (order[y.reach] ?? 3)) || x.entry.localeCompare(y.entry));
   if (!selected.entries || !all.some((e) => e.id === selected.entries)) selected.entries = (list[0] || {}).id;
   const fresh1 = all.filter((e) => e.new);
-  const errors = [...(snap.helper.errors || []), ...(snap.routes.errors || [])];
   const routes = snap.routes.declared ? `Cloudflare routes declared in network.conf (${snap.routes.count})` : 'no Cloudflare routes declared (network.conf)';
   return [
     h('div', { class: 'tbar' }, h('span', { text: `Read ${data.taken_at ? localTime(data.taken_at) : '?'} · serve and funnel from Tailscale, ${routes}, listening sockets from the ports helper.` }),
       h('span', { class: 'spacer' }), h('button', { class: 'btn', type: 'button', 'data-act': 'refresh' }, 'Refresh'), columnsButton('net-entries')),
-    errors.length ? h('p', { class: 'pad warn', text: errors.join('; ') }) : null,
+    pageMarks(data),
     ...fresh1.map((e) => h('div', { class: 'banner bad slim' }, h('b', { text: 'New public entry:' }),
       h('span', { text: ` ${KIND[e.kind].label} ${e.entry} → ${e.target || '?'}${e.app ? ` (${e.app})` : ''} since ${localTime(e.first_seen, true)}. Check that this was intended.` }))),
     all.length ? h('div', { class: 'split' },
@@ -227,6 +227,7 @@ function outsideDetail(o) {
   const [hit, reads] = o.reads_24h || [0, 0];
   return h('aside', { class: 'panel detail' },
     h('div', { class: 'ph' }, h('h3', { text: o.name }), h('span', { class: 'r', text: o.app })),
+    markBlock(o.marks),
     h('dl', { class: 'kv' },
       kv('Host', h('span', { class: 'mono', text: hostText(o) })),
       kv('Addresses', o.addresses.length ? h('span', { class: 'mono', text: o.addresses.join(', ') }) : o.error || null),
@@ -302,6 +303,7 @@ async function load() {
 
 export const network = {
   title: 'Network',
+  redraw() { draw(); },
   subtitle: 'every way into the Pi, who is connected, and which outside services the apps use',
   async render(v, sub) {
     view = v;

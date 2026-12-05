@@ -1,6 +1,7 @@
 // Services page (S2, look of mock 03 / UI-1): view buttons, folder tabs Services, Timers and cron, Ports.
 import { api } from './api.js';
 import { h } from './dom.js';
+import { markBlock, marksCard, pageMarks } from './guide.js';
 import { columnsButton, dataTable } from './table.js';
 import { folderTabs, viewButtons } from './tabs.js';
 import { ago, bytes, fresh, localTime, since, until } from './util.js';
@@ -80,6 +81,7 @@ function detail(u) {
   return h('aside', { class: 'panel detail' },
     h('div', { class: 'ph' }, h('span', { class: `s ${dotClass(u)}` }), h('h3', { text: u.name }),
       h('span', { class: 'r' }, h('span', { class: `pill ${u.own ? 'p-info' : 'p-mute'}`, text: u.own ? 'yours' : 'system' }))),
+    markBlock(u.marks),
     h('dl', { class: 'kv' },
       kv('Description', u.description),
       kv('State', `${u.active || 'unknown'}${u.sub ? ` (${u.sub})` : ''}${u.since ? ` since ${localTime(u.since, true)}` : ''}`),
@@ -109,6 +111,7 @@ function listTab(snap) {
   return [
     h('div', { class: 'tbar' }, readLine(), h('span', { class: 'spacer' }), searchBox(),
       h('button', { class: 'btn', type: 'button', 'data-act': 'refresh' }, 'Refresh'), columnsButton('services')),
+    pageMarks(data),
     h('div', { class: 'split' },
       h('div', {},
         dataTable('services', { columns: SERVICE_COLUMNS, rows: list, rowKey: (u) => u.unit, selected }),
@@ -143,7 +146,8 @@ function timersTab(snap) {
       h('div', { class: 'cards-s' }, rows.map((t) => h('div', { class: 'mrow' },
         h('div', { class: 'l1' }, h('span', { class: `s ${t.ok ? 'ok' : 'bad'}` }), t.timer.replace(/\.timer$/, ''),
           h('span', { class: 'r' }, t.ok ? h('span', { class: 'muted', text: t.next_at ? until(t.next_at) : '' }) : h('span', { class: 'pill p-bad', text: 'failed' }))),
-        h('div', { class: 'l2', text: t.last_at ? `last ${localTime(t.last_at, true)}` : 'not run yet' }))))),
+        h('div', { class: 'l2', text: t.last_at ? `last ${localTime(t.last_at, true)}` : 'not run yet' })))),
+      marksCard('What the marks mean', rows, (t) => t.timer.replace(/\.timer$/, ''))),
   ];
 }
 
@@ -246,6 +250,7 @@ async function load() {
 
 export const services = {
   title: 'Services',
+  redraw() { draw(); },
   subtitle: 'systemd services, timers and the ports they listen on',
   async render(v, sub) {
     view = v;

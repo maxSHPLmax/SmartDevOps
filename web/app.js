@@ -1,5 +1,6 @@
 // Shell: navigation, theme, sign-out and the page modules. Delegated clicks via data-act only.
 import { api } from './api.js';
+import { guideActions } from './guide.js';
 import { pages } from './pages.js';
 
 const view = document.getElementById('view');
@@ -42,6 +43,10 @@ const actions = {
     location.replace('/signin');
   },
   refresh() { if (current && current.refresh) current.refresh(); },
+  // GUIDE-1b: shared by every page with marks (D125)
+  copycmd(el) { guideActions.copycmd(el); },
+  word(el) { guideActions.word(el); },
+  gmark(el) { if (guideActions.guide(el) && current && current.redraw) current.redraw(); },
 };
 
 document.addEventListener('click', (e) => {

@@ -19,8 +19,8 @@ Index of proposed and open work. The decision log and the briefs win.
 | AG-2 agent access (mock 11, D86 to D96) | Built (D95), deployed, connected from the PC 4 Dec 2026 (D97) |
 | OPS-1 runner and board | Parked, not planned (D98) |
 | Alerts (mock 12, D99 to D107) | Built (D108), deployed and working on the Pi 5 Dec 2026 (D109) |
-| What to do: guidance per "Needs a look" item with Copy (mock 13) | Rules proposed 5 Dec 2026; waiting for the owner. Board stays read-only (owner, 5 Dec 2026: "copy buttons for now") |
-| Databases helper cannot read SmartDevOps's own store ("unable to open database file") | Found 5 Dec 2026 on the Pi; cause to confirm (likely the live WAL file under the helper's sandbox) |
+| GUIDE-1 what to do (mock 13, D110 to D117) | Approved 5 Dec 2026; brief `units/guide-1.md` proposed, build record D119 reserved |
+| DB-OWN own store read by the board (D118) | Approved 5 Dec 2026; brief `units/db-own.md` proposed, build record D120 reserved |
 | install.sh: serve entry not created on first install | Open (D22); the step now checks and reports (D28) |
 | Open questions | Q-S3-2, Q-S3b-1, Q-S3b-2, Q-S4-2, Q-UI1-1 (in their briefs) |
 | Dependency health from the apps' own records (D13) | Left out of S5; later if wanted |

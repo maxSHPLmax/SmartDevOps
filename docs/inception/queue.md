@@ -17,3 +17,5 @@ s6c-logs-user-unit
 ag-1-handbook
 ag-2-agent-access
 alert-1
+db-own
+guide-1

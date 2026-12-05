@@ -331,5 +331,5 @@ def attention(view: dict) -> list[dict]:
     for u in snap["units"]:
         if u.get("restarts_24h", 0) >= RESTART_WARN_24H:
             items.append({"level": "warn", "area": "Services", "title": "%s restarted %d times in 24 h" % (u["name"], u["restarts_24h"]),
-                          "why": "restart policy: %s" % (u.get("restart_policy") or "?")})
+                          "why": "restart policy: %s" % (u.get("restart_policy") or "?"), "kind": "unit-restarts", "subject": {"unit": u["unit"]}})
     return items

@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP) and ALERT-1 (Telegram alerts). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP), ALERT-1 (Telegram alerts) and GUIDE-1 (what to do for each item that needs a look). Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -129,6 +129,10 @@ sudo smartdevops-alert-test
 ```
 
 Summary time, quiet hours (they hold the summary and reminders, not new problems) and the daily cap (6) are settings in the same file. The Alerts page shows what is open, mutes ("Mute 7 d") and the exact text sent in the last 7 days. The only outside call the board ever makes is this one HTTPS POST to `api.telegram.org`.
+
+### What to do (GUIDE-1)
+
+Click an item in "Needs a look" (overview) or on the Alerts page to see what it means, commands to check the cause and commands to fix it, each with a Copy button; fixes that change the Pi start with `sudo` and say so. The board runs nothing: you run the commands in an SSH window. The texts are written into the board for each kind of item (`server/smartdevops/guide.py`), with your names filled in; agents get the same text through the `needs_a_look` tool.
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

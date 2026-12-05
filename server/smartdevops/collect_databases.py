@@ -358,6 +358,21 @@ def databases_view(store: Store, now: datetime | None = None) -> dict:
     }
 
 
+def _db_kind(problem: str) -> str:
+    """GUIDE-1 (D113): the kind of a database problem text from `problems`."""
+    for prefix, kind in (("file missing", "db-missing"), ("cannot", "db-cannot-read"), ("integrity", "db-integrity"),
+                         ("backup folder", "db-backup-folder"), ("no backup copy", "db-no-backup"), ("last backup", "db-backup-old")):
+        if problem.startswith(prefix):
+            return kind
+    return "db-other"
+
+
+def _db_subject(d: dict) -> dict:
+    b = d.get("backup") or {}
+    return {"db": d.get("name"), "path": d.get("path"), "app": d.get("app"), "folder": b.get("folder"),
+            "in_use_by": d.get("in_use_by")}
+
+
 def attention(view: dict) -> list[dict]:
     items = []
     snap = view.get("snapshot")
@@ -366,9 +381,10 @@ def attention(view: dict) -> list[dict]:
     for d in snap["databases"]:
         if d.get("new"):
             items.append({"level": "info", "area": "Databases", "title": "New database found: %s" % d["name"],
-                          "why": "in use by %s" % d["in_use_by"] if d.get("in_use_by") else "not in use"})
+                          "why": "in use by %s" % d["in_use_by"] if d.get("in_use_by") else "not in use",
+                          "kind": "db-new", "subject": _db_subject(d)})
         for p in d.get("problems", []):
             bad = p.startswith(("file missing", "integrity", "cannot read"))
             items.append({"level": "bad" if bad else "warn", "area": "Databases", "title": "%s: %s" % (d["name"], p),
-                          "why": "app %s" % d["app"]})
+                          "why": "app %s" % d["app"], "kind": _db_kind(p), "subject": _db_subject(d)})
     return items

@@ -593,20 +593,26 @@ def attention(view: dict) -> list[dict]:
             continue
         if e.get("new"):
             items.append({"level": "warn", "area": "Network", "title": "New public entry: %s" % e["entry"],
+                          "kind": "net-new-public", "subject": {"entry": e["entry"], "app": e.get("app"), "kind_of_entry": e["kind"],
+                                                                "port": e.get("port"), "target": e.get("target")},
                           "why": "%s → %s%s" % ({"funnel": "Funnel", "cloudflare": "Cloudflare", "quick": "Cloudflare quick tunnel"}.get(e["kind"], e["kind"]),
                                                e.get("target") or "?", " (%s)" % e["app"] if e.get("app") else "")})
         if e["kind"] == "quick" and e.get("level") == "warn":
             items.append({"level": "warn", "area": "Network", "title": "Cloudflare quick tunnel: %s" % e["why"],
+                          "kind": "net-quick-tunnel", "subject": {"app": e.get("app"), "port": e.get("target_port")},
                           "why": "%s → %s%s" % (e["entry"], e.get("target") or "?", " (%s)" % e["app"] if e.get("app") else "")})
         if e.get("level") == "bad":
             items.append({"level": "bad", "area": "Network", "title": "%s: %s" % (e.get("app") or e["entry"], e["why"]),
-                          "why": e["entry"]})
+                          "why": e["entry"], "kind": "net-bypass",
+                          "subject": {"app": e.get("app"), "port": e.get("port"), "proto": e.get("proto"), "unit": e.get("unit")}})
     t = snap.get("tunnel") or {}
     if t.get("state") == "down":
         items.append({"level": "bad", "area": "Network", "title": "Cloudflare tunnel down",
-                      "why": t.get("note") or "cloudflared runs but is not connected to Cloudflare"})
+                      "why": t.get("note") or "cloudflared runs but is not connected to Cloudflare",
+                      "kind": "net-tunnel-down", "subject": {"port": t.get("port")}})
     for o in snap["outside"]:
         if o["level"] == "warn":
             items.append({"level": "warn", "area": "Network", "title": "%s: %s not seen in 24 h" % (o["app"], o["name"]),
-                          "why": o["host"] + (":%s" % o["port"] if o.get("port") else "")})
+                          "why": o["host"] + (":%s" % o["port"] if o.get("port") else ""),
+                          "kind": "net-outside-not-seen", "subject": {"app": o["app"], "name": o["name"], "host": o["host"], "port": o.get("port")}})
     return items

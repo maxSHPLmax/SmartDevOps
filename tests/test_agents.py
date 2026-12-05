@@ -164,7 +164,9 @@ class ToolTests(Live):
         self.assertEqual(apps[0]["runs_as"], ["app-one"])
         items = json.loads(self.text(self.call("needs_a_look")).split("\n", 1)[1])
         self.assertTrue(any(i["title"] == "app-four: 3 errors in 24 h" for i in items))
-        self.assertEqual(set(items[0]), {"level", "area", "title", "why"})
+        self.assertEqual(set(items[0]), {"level", "area", "title", "why", "kind", "what_to_do"})      # GUIDE-1
+        logs = [i for i in items if i["kind"] == "logs-app-errors"][0]
+        self.assertTrue(logs["what_to_do"]["means"].startswith("app-four wrote errors"))
 
     def test_answers_are_masked(self):
         conn = self.store.open()

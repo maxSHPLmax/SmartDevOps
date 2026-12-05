@@ -3,9 +3,11 @@
 import { api } from './api.js';
 import { h } from './dom.js';
 import { localTime } from './util.js';
+import { guideActions, guideId, guidePanel } from './guide.js';
 
 let view = null;
 let data = null;
+const openIds = new Set();
 
 const LEVEL = { bad: ['bad', 'problem'], warn: ['warn', 'warning'] };
 const lvl = (l) => h('span', { class: `lv ${l === 'bad' ? 'err' : 'warn'}`, text: (LEVEL[l] || LEVEL.warn)[1] });
@@ -47,10 +49,11 @@ function draw() {
           h('div', { class: 'agbox' }, h('div', { class: 'ph' }, h('span', { text: 'Needs a look now' }), h('span', { class: 'r', text: 'what the board alerts on' })),
             data.open.length ? h('table', { class: 'agt' },
               h('thead', {}, h('tr', {}, ['Level', 'Area', 'Item', 'Since', 'Alert', ''].map((x, i) => h('th', { class: i === 3 ? 'hide-s' : null, text: x })))),
-              h('tbody', {}, data.open.map((o) => h('tr', {},
-                h('td', {}, lvl(o.level)), h('td', { class: 'nw', text: o.area }), h('td', { text: o.title }),
+              h('tbody', {}, data.open.flatMap((o) => [h('tr', { class: 'grow-row', 'data-act': 'guide', 'data-gid': guideId(o) },
+                h('td', {}, h('span', { class: 'chev', text: openIds.has(guideId(o)) ? '▾ ' : '▸ ' }), lvl(o.level)), h('td', { class: 'nw', text: o.area }), h('td', { text: o.title }),
                 h('td', { class: 'hide-s', text: localTime(o.since, true) }), h('td', {}, alertState(o)),
-                h('td', {}, h('button', { class: 'btn sm', type: 'button', 'data-act': o.muted_until ? 'unmute' : 'mute', 'data-id': o.id }, o.muted_until ? 'Unmute' : 'Mute 7 d'))))))
+                h('td', {}, h('button', { class: 'btn sm', type: 'button', 'data-act': o.muted_until ? 'unmute' : 'mute', 'data-id': o.id }, o.muted_until ? 'Unmute' : 'Mute 7 d'))),
+              openIds.has(guideId(o)) ? h('tr', { class: 'gtr' }, h('td', { colspan: '6' }, guidePanel(o))) : null].filter(Boolean))))
               : h('p', { class: 'note pad', text: 'Nothing needs a look right now.' })),
           h('div', { class: 'agbox' }, h('div', { class: 'ph' }, h('span', { text: 'Sent' }), h('span', { class: 'r', text: 'last 7 days, exact text' })),
             data.sent.length ? h('table', { class: 'agt' },
@@ -89,6 +92,12 @@ export const alerts = {
   },
   refresh() { return load(); },
   actions: {
+    guide(el) {
+      const id = el.dataset.gid;
+      if (openIds.has(id)) openIds.delete(id); else openIds.add(id);
+      draw();
+    },
+    copycmd(el) { guideActions.copycmd(el); },
     async mute(el) { await api.post('/api/alerts/mute', { id: el.dataset.id, days: 7 }).catch(() => {}); await load(); },
     async unmute(el) { await api.post('/api/alerts/unmute', { id: el.dataset.id }).catch(() => {}); await load(); },
   },

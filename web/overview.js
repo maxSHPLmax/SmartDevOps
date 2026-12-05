@@ -1,6 +1,7 @@
 // Overview page (S1, mock 01): health of the Pi, "Needs a look" and one tile per area.
 import { api } from './api.js';
 import { h } from './dom.js';
+import { guideActions, guideItem } from './guide.js';
 import { ago, bytes, localTime, setLogsBadge, since } from './util.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -111,12 +112,13 @@ function banner(d) {
 function attentionCard(items) {
   const pill = { Services: 'p-bad', Backup: 'p-warn', Disk: 'p-warn', Pi: 'p-warn', Databases: 'p-warn' };
   return h('div', { class: 'card attn span2' },
-    h('div', { class: 'area-h' }, h('h2', { text: 'Needs a look' }), h('span', { class: `pill ${items.length ? 'p-warn' : 'p-ok'}`, text: String(items.length) })),
+    h('div', { class: 'area-h' }, h('h2', { text: 'Needs a look' }), h('span', { class: `pill ${items.length ? 'p-warn' : 'p-ok'}`, text: String(items.length) }),
+      items.length ? h('span', { class: 'more muted', text: 'click an item for what to do' }) : null),
     items.length
-      ? h('div', { class: 'rows' }, items.map((i) => h('div', { class: 'row' },
+      ? h('div', { class: 'rows' }, items.map((i) => guideItem(i, [
         h('span', { class: `s ${i.level}` }),
         h('div', {}, h('div', { class: 'nm', text: i.title }), i.why ? h('div', { class: 'why', text: i.why }) : null),
-        h('span', { class: 'r' }, h('span', { class: `pill ${i.level === 'bad' ? 'p-bad' : i.level === 'info' ? 'p-info' : pill[i.area] || 'p-warn'}`, text: i.area })))))
+        h('span', { class: 'r' }, h('span', { class: `pill ${i.level === 'bad' ? 'p-bad' : i.level === 'info' ? 'p-info' : pill[i.area] || 'p-warn'}`, text: i.area }))])))
       : h('p', { class: 'muted', text: 'Nothing right now.' }));
 }
 
@@ -226,7 +228,10 @@ function fresh(d) {
   if (host) els.host().textContent = [host.name, host.os, host.machine].filter(Boolean).join(' · ');
 }
 
+let last = null;
+
 function draw(d) {
+  last = d;
   if (!view) return;
   view.replaceChildren();
   fresh(d);
@@ -268,6 +273,10 @@ export const overview = {
     b.disabled = true;
     try { draw(await api.post('/api/refresh', {})); } catch { await load(); }
     b.disabled = false;
+  },
+  actions: {
+    guide(el) { if (guideActions.guide(el) && last) draw(last); },
+    copycmd(el) { guideActions.copycmd(el); },
   },
   leave() {
     clearInterval(pollTimer);

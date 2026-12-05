@@ -28,7 +28,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
 
     import re
 
-    from . import collect_apps, collect_databases, collect_host, collect_logs, collect_network, collect_services, handbook
+    from . import collect_apps, collect_databases, collect_host, collect_logs, collect_network, collect_services, guide, handbook
     from .web import App, Raw
 
     store = Store(config.db_path)
@@ -112,6 +112,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         if extra:
             data["attention"] = sorted(data.get("attention", []) + extra,
                                        key=lambda i: {"bad": 0, "warn": 1}.get(i["level"], 2))
+            guide.with_guides(data["attention"])           # GUIDE-1: what to do, with commands to copy
             if data.get("status") not in (None, "unknown"):
                 levels = {i["level"] for i in data["attention"]} - {"info"}
                 data["status"] = "bad" if "bad" in levels else "warn" if levels else "ok"

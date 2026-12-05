@@ -604,17 +604,19 @@ def app_problems(app: dict, deploys: list[dict]) -> list[dict]:
     st = app["state"]
     if st in ("failed", "stopped", "partial"):
         out.append({"level": "bad", "text": {"failed": "a service failed", "stopped": "not running",
-                                             "partial": "not all services running"}[st]})
+                                             "partial": "not all services running"}[st], "kind": "app-stopped"})
     h = app.get("health") or {}
     if h.get("level") == "bad":
-        out.append({"level": "bad", "text": "health: %s" % ("no answer" if h.get("status") is None else h["status"])})
+        out.append({"level": "bad", "text": "health: %s" % ("no answer" if h.get("status") is None else h["status"]), "kind": "app-health"})
     elif h.get("level") == "warn":
-        out.append({"level": "warn", "text": "health: %s" % ("%d ms" % h["ms"] if (h.get("ms") or 0) > HEALTH_SLOW_MS else h.get("status"))})
+        out.append({"level": "warn", "text": "health: %s" % ("%d ms" % h["ms"] if (h.get("ms") or 0) > HEALTH_SLOW_MS else h.get("status")),
+                    "kind": "app-health"})
     d = next((d for d in deploys if d["app"] == app["name"]), None)
     if d and d.get("restarted") is False:
-        out.append({"level": "warn", "text": "not restarted since the deploy"})
+        out.append({"level": "warn", "text": "not restarted since the deploy", "kind": "app-not-restarted"})
     if sum(s.get("restarts_24h") or 0 for s in app["services"]) >= 3:
-        out.append({"level": "warn", "text": "restarted %d times in 24 h" % sum(s.get("restarts_24h") or 0 for s in app["services"])})
+        out.append({"level": "warn", "text": "restarted %d times in 24 h" % sum(s.get("restarts_24h") or 0 for s in app["services"]),
+                    "kind": "app-restarts"})
     return out
 
 
@@ -685,6 +687,10 @@ def attention(view: dict) -> list[dict]:
         for p in a.get("problems", []):
             if p["text"] == "a service failed" or p["text"].startswith("restarted "):
                 continue        # failed units come from S1, restarts from S2
+            h = a.get("health") or {}
             items.append({"level": p["level"], "area": "Apps", "title": "%s: %s" % (a["name"], p["text"]),
-                          "why": a["version"].get("text") or ""})
+                          "why": a["version"].get("text") or "", "kind": p.get("kind") or "app-other",
+                          "subject": {"app": a["name"], "services": [s["unit"] for s in a.get("services") or []],
+                                      "port": health_port(a.get("services") or []), "status": h.get("status"),
+                                      "path": h.get("path"), "ms": h.get("ms")}})
     return items

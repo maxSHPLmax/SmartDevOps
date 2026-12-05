@@ -301,37 +301,41 @@ def attention(snap: dict) -> list[dict]:
     items = []
     for unit in snap.get("failed_units") or []:
         items.append({"level": "bad", "area": "Services", "title": "%s failed" % unit,
-                      "why": "systemd reports the unit as failed"})
+                      "why": "systemd reports the unit as failed", "kind": "unit-failed", "subject": {"unit": unit}})
     for b in snap.get("backups") or []:
         if not b["ok"] and b.get("ended_at"):
             items.append({"level": "bad", "area": "Backup", "title": "%s did not succeed" % b["unit"],
-                          "why": "last result: %s" % (b.get("result") or "unknown")})
+                          "why": "last result: %s" % (b.get("result") or "unknown"), "kind": "backup-failed", "subject": {"unit": b["unit"]}})
         elif b.get("age_hours") is not None and b["age_hours"] > BACKUP_STALE_HOURS:
             items.append({"level": "warn", "area": "Backup", "title": "%s is old" % b["unit"],
-                          "why": "last run %.0f hours ago" % b["age_hours"]})
+                          "why": "last run %.0f hours ago" % b["age_hours"], "kind": "backup-old", "subject": {"unit": b["unit"]}})
         elif b.get("ended_at") is None:
             items.append({"level": "warn", "area": "Backup", "title": "%s has not run since boot" % b["unit"],
-                          "why": "no finish time recorded"})
+                          "why": "no finish time recorded", "kind": "backup-not-run", "subject": {"unit": b["unit"]}})
     for key, label in (("root", "SD card"), ("backup", "Backup stick")):
         d = (snap.get("disks") or {}).get(key)
         if d and d.get("error"):
-            items.append({"level": "warn", "area": "Disk", "title": "%s not readable" % label, "why": d["error"]})
+            items.append({"level": "warn", "area": "Disk", "title": "%s not readable" % label, "why": d["error"],
+                          "kind": "disk-unreadable", "subject": {"disk": label, "path": d.get("path")}})
         elif d and level("disk", d.get("percent")) != "ok":
             items.append({"level": level("disk", d["percent"]), "area": "Disk",
-                          "title": "%s %.0f %% full" % (label, d["percent"]), "why": "free: %s" % human_bytes(d["free"])})
+                          "title": "%s %.0f %% full" % (label, d["percent"]), "why": "free: %s" % human_bytes(d["free"]),
+                          "kind": "disk-full", "subject": {"disk": label, "path": d.get("path")}})
     t = snap.get("temp_c")
     if level("temp", t) != "ok":
         items.append({"level": level("temp", t), "area": "Pi", "title": "Temperature %.0f °C" % t,
-                      "why": "the Pi slows down above 80 °C"})
+                      "why": "the Pi slows down above 80 °C", "kind": "temperature", "subject": {}})
     m = (snap.get("memory") or {}).get("percent")
     if level("mem", m) != "ok":
-        items.append({"level": level("mem", m), "area": "Pi", "title": "Memory %.0f %% used" % m, "why": ""})
+        items.append({"level": level("mem", m), "area": "Pi", "title": "Memory %.0f %% used" % m, "why": "",
+                      "kind": "memory", "subject": {}})
     th = snap.get("throttled") or {}
     if th.get("known") and th.get("now"):
-        items.append({"level": "warn", "area": "Pi", "title": "Throttling now", "why": ", ".join(th["now"])})
+        items.append({"level": "warn", "area": "Pi", "title": "Throttling now", "why": ", ".join(th["now"]),
+                      "kind": "throttling-now", "subject": {}})
     elif th.get("known") and th.get("since_boot"):
         items.append({"level": "warn", "area": "Pi", "title": "Throttling happened since boot",
-                      "why": ", ".join(th["since_boot"])})
+                      "why": ", ".join(th["since_boot"]), "kind": "throttling-boot", "subject": {}})
     order = {"bad": 0, "warn": 1}
     return sorted(items, key=lambda i: order.get(i["level"], 2))
 

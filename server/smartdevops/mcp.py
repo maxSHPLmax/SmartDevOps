@@ -11,7 +11,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from . import agents, handbook
+from . import agents, guide, handbook
 from .mask import mask_log, mask_obj
 from .store import Store, utcnow
 
@@ -142,7 +142,7 @@ def tool_needs_a_look(store: Store, now: datetime) -> dict:
     v = handbook.gather(store, now)
     items = handbook.attention_items(v["host"], v["services"], v["databases"], v["apps"], v["network"], v["logs"])
     return _json_text(_as_of(*(x.get("taken_at") for x in v.values())),
-                      [{k: i.get(k) for k in ("level", "area", "title", "why")} for i in items])
+                      [{**{k: i.get(k) for k in ("level", "area", "title", "why", "kind")}, "what_to_do": guide.guide(i)} for i in items])
 
 
 # ---- protocol -------------------------------------------------------------------------------

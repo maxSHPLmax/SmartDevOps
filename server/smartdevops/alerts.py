@@ -18,6 +18,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from typing import Callable
 
+from . import guide as guide_mod
 from . import handbook
 from .store import Store, iso, utcnow
 
@@ -343,6 +344,14 @@ class Engine:
     # ---- the page (D105) ----
     def view(self) -> dict:
         now = self.now()
+        # GUIDE-1: guidance for the open items, from the current "Needs a look" list (matched by key)
+        guides: dict[str, dict | None] = {}
+        try:
+            v = self.gather(now)
+            for i in handbook.attention_items(v["host"], v["services"], v["databases"], v["apps"], v["network"], v["logs"]):
+                guides.setdefault(item_key(i.get("area"), i.get("title")), guide_mod.guide(i))
+        except Exception:          # a broken view must not hide the alerts page
+            log.exception("guidance for the alerts page failed")
         conn = self.store.open()
         try:
             rows = list(self._rows(conn).values())
@@ -359,7 +368,7 @@ class Engine:
             "settings": {"summary": self.summary, "quiet": self.quiet or None, "max_per_day": self.max_per_day},
             # "id", not "key": a key named like a secret is masked on the way to the page (lesson of D54)
             "open": [{"id": r["key"], "area": r["area"], "level": r["level"], "title": r["title"], "since": r["first_seen"],
-                      "last_sent": r["last_sent"], "muted_until": r["muted_until"]} for r in open_rows],
+                      "last_sent": r["last_sent"], "muted_until": r["muted_until"], "guide": guides.get(r["key"])} for r in open_rows],
             "sent": sent,
             "counts": {"problems": sum(1 for r in open_rows if r["level"] == "bad" and not r["muted_until"]),
                        "warnings": sum(1 for r in open_rows if r["level"] == "warn" and not r["muted_until"]),

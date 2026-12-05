@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Plain guidance on every screen (mock 14)</title>
+<!-- Mock 14: plain guidance (is it serious, what the board saw, what it means, check, fix) for "Needs a look" items and for every mark on the other pages, in the look of
+     D30. The board runs nothing; the owner copies a command and runs it on the Pi. All data is synthetic. -->
+<style>
+:root{
+  --bg:#eaecef;--surface:#fff;--ink:#1b1f24;--muted:#56606c;--line:#d3d8de;--line2:#b4bcc6;--soft:#f1f3f5;
+  --accent:#1c5ec7;--accent-soft:#e3ebf9;--warn:#855000;--warn-soft:#fbeed2;--bad:#b42318;--bad-soft:#fbe4e1;--ok:#1a7a35;--ok-soft:#e2f2e6;
+  --pub:#6f2fc4;--pub-soft:#e8e6f6;--on-accent:#fff;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  --r-card:6px;--r-chip:3px;--fs:13px;--fs-sm:11.5px;
+}
+:root[data-theme=dark]{
+  --bg:#15171b;--surface:#1e2126;--ink:#e3e6ea;--muted:#98a1ad;--line:#30353c;--line2:#454c55;--soft:#262a30;
+  --accent:#6ea4ff;--accent-soft:#1c2d4d;--warn:#e5b04f;--warn-soft:#35290f;--bad:#ff8f84;--bad-soft:#3b1f1c;--ok:#5fd08a;--ok-soft:#14301f;
+  --pub:#b48cf0;--pub-soft:#25223f;--on-accent:#07162f;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#c9ced5;font:var(--fs)/1.35 var(--font);color:var(--ink)}
+:root[data-theme=dark] body{background:#0b0c0e}
+/* mock controls (not part of the design) */
+.mockbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#111;color:#ddd;font-size:12.5px}
+.mockbar b{color:#fff}.mockbar button{background:#333;color:#eee;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}
+.mockbar button.on{background:#fff;color:#111}
+.frame{margin:16px auto;background:var(--bg);border:1px solid var(--line2);overflow:hidden}
+.frame.wide{width:1280px;height:820px}.frame.phone{width:390px;height:780px;border-radius:18px}
+/* app */
+.app{display:grid;grid-template-columns:80px 1fr;grid-template-rows:44px 1fr;height:100%}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line2)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.logo i{width:24px;height:24px;border-radius:4px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.host{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-chip);padding:1px 6px}
+.sp{flex:1}
+.fresh{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.btn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ico{width:28px;padding:4px 0;text-align:center}
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 0}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;color:var(--muted);font-size:11px;text-decoration:none;border-left:2px solid transparent}
+.rail a span{font-size:16px;line-height:1}
+.rail a.on{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft)}
+.rail .n{font-size:10px;background:var(--warn-soft);color:var(--warn);border-radius:3px;padding:0 4px}
+main{overflow:auto;padding:0 18px 40px}
+.crumb{color:var(--muted);font-size:12px;margin:12px 0 2px}
+.head{display:flex;align-items:flex-end;gap:12px;margin-bottom:10px}
+h1{font-size:18px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px}
+.kpi .k{color:var(--muted);font-size:11.5px}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .v.bad{color:var(--bad)}.kpi .v.warn{color:var(--warn)}
+.kpi .s{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.views{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.vbtn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 9px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.vbtn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.vbtn b{margin-left:5px;font-weight:600;color:var(--muted)}
+.tabs{display:flex;gap:4px;padding-left:8px;position:relative;z-index:1}
+.tabs a{display:flex;align-items:center;gap:6px;padding:6px 14px;color:var(--muted);text-decoration:none;cursor:pointer;white-space:nowrap;
+  border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;background:var(--soft);margin-bottom:-1px}
+.tabs a.on{color:var(--ink);font-weight:600;background:var(--surface);border-color:var(--line2);padding-bottom:7px}
+.tabs a em{font-style:normal;font-size:11.5px;color:var(--muted);font-weight:400}
+.tabs a em.w{color:var(--warn);font-weight:600}
+.tabs a .ex{color:var(--warn);font-weight:700}
+.tabbody{background:var(--surface);border:1px solid var(--line2);border-radius:0 var(--r-card) var(--r-card) var(--r-card);padding:0}
+.tbar{display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.tbar .sp{flex:1}
+.colsel{position:relative}
+.colmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line2);border-radius:4px;padding:6px 0;min-width:190px;z-index:5;display:none}
+.colmenu.on{display:block}
+.colmenu label{display:flex;gap:8px;align-items:center;padding:3px 12px;color:var(--ink);font-size:12.5px;cursor:pointer}
+.colmenu label:hover{background:var(--soft)}
+.colmenu .sep{border-top:1px solid var(--line);margin:5px 0}
+.colmenu .reset{padding:3px 12px;color:var(--accent);font-size:12px;cursor:pointer}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;align-items:start;padding:0 12px 12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.filters{display:flex;gap:6px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chip{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:var(--r-chip);padding:2px 8px;font:inherit;font-size:12px;cursor:pointer}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chip b{margin-left:4px}
+.search{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 8px;font:inherit;font-size:12.5px;width:180px;margin-left:auto}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:relative;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line2);border-top:1px solid var(--line);border-right:1px solid var(--line);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+th:last-child{border-right:0}
+th .grip{position:absolute;right:-1px;top:0;bottom:0;width:7px;cursor:col-resize}
+th .grip:hover,th .grip.drag{background:var(--accent);opacity:.5}
+th[draggable]{cursor:grab}
+th.over{box-shadow:inset 2px 0 0 var(--accent)}
+.tablebox{border:1px solid var(--line);border-radius:4px;overflow:hidden}
+td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}
+tr.sel td{background:var(--accent-soft)!important;box-shadow:inset 0 0 0 0 var(--accent)}
+tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+.dim{color:var(--muted)}
+.st{display:inline-flex;align-items:center;gap:5px}
+.st i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.st.bad i{background:var(--bad)}.st.warn i{background:var(--warn)}.st.mute i{background:var(--line2)}
+.tag{font-size:11px;border-radius:var(--r-chip);padding:0 5px;border:1px solid transparent;font-family:var(--mono);margin-right:3px}
+.t-loc{background:var(--soft);border-color:var(--line);color:var(--muted)}
+.t-tail{background:var(--accent-soft);color:var(--accent)}
+.t-lan{background:var(--warn-soft);color:var(--warn)}
+.t-pub{background:var(--pub-soft);color:var(--pub)}
+.badge{font-size:11px;border-radius:3px;padding:0 5px;font-weight:600}
+.b-warn{background:var(--warn-soft);color:var(--warn)}.b-bad{background:var(--bad-soft);color:var(--bad)}.b-own{background:var(--accent-soft);color:var(--accent)}.b-sys{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.foot{display:flex;gap:10px;align-items:center;padding:6px 12px;color:var(--muted);font-size:11.5px}
+.kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:5px 8px;padding:10px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}
+.note{color:var(--muted);font-size:11.5px;padding:0 12px 10px}
+.mlist{display:none}
+/* phone */
+.phone .app{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 52px}
+.phone .fresh{font-size:0}.phone .fresh .dot{font-size:12px}
+.phone .rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:0}
+.phone .rail a{border-left:0;border-top:2px solid transparent;flex:1}
+.phone .rail a.on{border-top-color:var(--accent)}
+.phone .rail .hide-p,.phone .hide-p{display:none}
+.phone main{padding:0 10px 20px}
+.phone .kpis{grid-template-columns:1fr 1fr}
+.phone .kpi:last-child{display:none}
+.phone .layout{grid-template-columns:minmax(0,1fr)}
+.phone .tabs{overflow-x:auto;padding-left:0}
+.phone .layout{padding:0 0 8px}.phone .tablebox{border:0}
+.phone .colsel{display:none}
+.phone .search{width:100%;margin-left:0}
+.phone table{display:none}.phone .mlist{display:block}
+.phone .host{display:none}
+.mrow{padding:8px 12px;border-bottom:1px solid var(--line)}
+.mrow .l1{display:flex;align-items:center;gap:6px;font-weight:600}
+.mrow .l1 .r{margin-left:auto}
+.mrow .l2{color:var(--muted);font-size:12px;margin:2px 0 4px}
+.view{display:none}.view.on{display:block}
+.layout2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px;padding:0 12px 12px;align-items:start}
+.tablist{border:1px solid var(--line);border-radius:4px;padding:4px 0}
+.tl-h{padding:5px 10px;font-size:11.5px;color:var(--muted);font-weight:600}
+.tl{display:flex;justify-content:space-between;padding:4px 10px;font-family:var(--mono);font-size:12px;cursor:pointer;color:var(--ink)}
+.tl:hover{background:var(--soft)}.tl.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.ph2{padding:0 0 6px}
+details.sql{margin-top:10px;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+details.sql summary{cursor:pointer;color:var(--muted);font-size:12px}
+details.sql pre{font-family:var(--mono);font-size:12px;margin:8px 0 2px;white-space:pre-wrap}
+.phone .layout2{grid-template-columns:1fr;padding:0 0 8px}
+.phone .layout2 table{display:table}
+
+table.mini td{border-bottom:1px solid var(--line);padding:3px 0}
+table.mini td.num{text-align:right}
+
+.chk{display:inline-flex;align-items:center;gap:5px}
+.units{padding:4px 12px 10px;font-size:12.5px}
+.units div{display:flex;gap:6px;align-items:center;padding:2px 0}
+.units .r{margin-left:auto;color:var(--muted);font-size:11.5px}
+.tl2{padding:4px 12px 12px;font-size:12.5px}
+.tl2 div{display:grid;grid-template-columns:120px 130px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.phone .tl2 div{grid-template-columns:1fr;gap:0}
+</style>
+<style>
+/* mock 14 additions */
+.wrap{padding:0 12px 12px;max-width:940px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;margin-bottom:12px}
+.card .ph{border-bottom:1px solid var(--line)}
+.it{border-top:1px solid var(--line)}
+.it:first-child{border-top:0}
+.it .row{display:flex;align-items:flex-start;gap:8px;padding:8px 12px;cursor:pointer}
+.it .row:hover{background:var(--soft)}
+.it .s{width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none}
+.s.bad{background:var(--bad)}.s.warn{background:var(--warn)}.s.mute{background:var(--line2)}.s.ok{background:var(--ok)}
+.it .nm{font-weight:600}.it .why{color:var(--muted);font-size:12px}
+.it .r{margin-left:auto;display:flex;gap:6px;align-items:center}
+.pill{font-size:11px;padding:0 6px;border-radius:3px;font-weight:600;white-space:nowrap}
+.p-bad{background:var(--bad-soft);color:var(--bad)}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-mute{background:var(--soft);color:var(--muted);border:1px solid var(--line)}.p-ok{background:var(--ok-soft);color:var(--ok)}
+.chev{color:var(--muted);font-size:12px;width:14px}
+.guide{padding:4px 12px 12px 28px}
+.guide h4{font-size:11.5px;color:var(--muted);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.03em}
+.guide p{margin:2px 0 6px;font-size:13px;line-height:1.55}
+.guide p.dim{color:var(--muted);font-size:12px}
+.cmd{display:flex;gap:6px;align-items:center;margin:4px 0}
+.cmd code{flex:1;min-width:0;font-family:var(--mono);font-size:12px;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:5px 8px;overflow-x:auto;white-space:nowrap}
+.cmd .where{font-size:10.5px;color:var(--muted);width:34px;text-align:right;flex:none}
+.chg{font-size:11px;color:var(--warn);margin:-2px 0 4px 40px}
+.caution{background:var(--warn-soft);color:var(--warn);border-radius:4px;padding:6px 10px;font-size:12.5px;margin:6px 0}
+/* new in mock 14: the verdict line */
+.verdict{display:flex;gap:10px;align-items:flex-start;border-radius:6px;padding:8px 12px;margin:8px 0 4px;border:1px solid var(--line)}
+.verdict b{font-size:13px;white-space:nowrap}
+.verdict span{font-size:13px;line-height:1.5}
+.v-now{background:var(--bad-soft);border-color:transparent}.v-now b{color:var(--bad)}
+.v-soon{background:var(--warn-soft);border-color:transparent}.v-soon b{color:var(--warn)}
+.v-fine{background:var(--ok-soft);border-color:transparent}.v-fine b{color:var(--ok)}
+.v-info{background:var(--soft)}.v-info b{color:var(--muted)}
+.word{border-bottom:1px dotted var(--muted)}
+.seen{font-family:var(--mono);font-size:12px;background:var(--soft);border-radius:4px;padding:1px 5px}
+/* page scenes */
+.scene{display:none}.scene.on{display:block}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th{text-align:left;color:var(--muted);font-weight:600;font-size:11.5px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.tbl td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl tr.sel td{background:var(--accent-soft)}
+.pane{background:var(--surface);border:1px solid var(--line);border-radius:6px;margin-top:10px}
+.pane .ph{padding:8px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.pane .guide{padding-left:12px}
+.mark{display:flex;gap:8px;align-items:center;padding:8px 12px 0;font-weight:600}
+.lv{font-size:11px;font-weight:600;padding:0 6px;border-radius:3px}
+.lv.err{background:var(--bad-soft);color:var(--bad)}.lv.warn{background:var(--warn-soft);color:var(--warn)}
+.msg{font-family:var(--mono);font-size:12px}
+.foot2{color:var(--muted);font-size:11.5px;padding:8px 12px}
+.phone .wrap{padding:0 0 8px}
+.phone .guide{padding:4px 10px 12px 10px}
+.phone .cmd .where{display:none}.phone .chg{margin-left:0}
+.phone .tbl .hide-p{display:none}
+.phone .verdict{flex-direction:column;gap:2px}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <b>Mock 14 · Plain guidance on every screen</b>
+  <span>Screen <button data-size="wide" class="on">Wide 1280</button> <button data-size="phone">Phone 390</button></span>
+  <span>Theme <button data-th="light" class="on">Light</button> <button data-th="dark">Dark</button></span>
+  <span>Page <button data-sc="ov" class="on">Overview</button> <button data-sc="svc">Services</button> <button data-sc="db">Databases</button> <button data-sc="logs">Logs</button> <button data-sc="net">Network</button></span>
+  <span>Synthetic data.</span>
+</div>
+
+<div class="frame wide" id="frame">
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>SD</i>SmartDevOps</div>
+    <span class="host">pi-demo · Debian 13 · arm64</span>
+    <span class="sp"></span>
+    <span class="fresh"><span class="dot"></span>Snapshot 4 min ago</span>
+    <button class="btn">↻ Refresh</button>
+  </header>
+  <nav class="rail">
+    <a href="#" data-nav="ov" class="on"><span>▦</span>Overview</a>
+    <a href="#" data-nav="svc"><span>⚙</span>Services</a>
+    <a href="#" data-nav="db" class="hide-p"><span>⛁</span>Databases</a>
+    <a href="#"><span>▣</span>Apps</a>
+    <a href="#" data-nav="net"><span>⇄</span>Network</a>
+    <a href="#" data-nav="logs" class="hide-p"><span>≣</span>Logs</a>
+  </nav>
+  <main>
+
+  <!-- ===== Overview ===== -->
+  <section class="scene on" id="sc-ov">
+    <div class="crumb">pi-demo · Overview</div>
+    <div class="head"><h1>Overview</h1></div>
+    <div class="wrap">
+      <div class="card">
+        <div class="ph">Needs a look <span class="pill p-bad" style="margin-left:6px">3</span></div>
+
+        <div class="it open">
+          <div class="row"><span class="chev">▾</span><span class="s warn"></span>
+            <div><div class="nm">app-three: health: 404</div><div class="why">v1.2.0 · 9c1d2e4</div></div>
+            <span class="r"><span class="pill p-ok">usually fine</span><span class="pill p-warn">Apps</span></span></div>
+          <div class="guide">
+            <div class="verdict v-fine"><b>Is it serious? Usually not.</b><span>app-three is running and answering. The board only asked it at an address that does not exist.</span></div>
+            <h4>What the board saw</h4>
+            <p>Every 15 minutes the board checks that each app is alive by opening one of its web addresses, the way a browser would. For app-three it opened <span class="seen">http://127.0.0.1:7301/</span> and got <b>404 Not Found</b>.</p>
+            <h4>What it means</h4>
+            <p>404 is the answer a web server gives for an address it has no page for. So app-three is up, it simply has no page at <span class="seen">/</span>. An API often has none: its addresses start with <span class="seen">/api/…</span>. You have not told the board which address to ask, so it asked the front page.</p>
+            <h4>Check</h4>
+            <div class="cmd"><span class="where">Pi</span><code>for p in /health /api/health /docs /api /status; do printf '%s ' "$p"; curl -s -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:7301$p"; done</code><button class="btn">Copy</button></div>
+            <p>Tries a few common addresses. A line that ends in <b>200</b> is an address app-three answers.</p>
+            <h4>Fix</h4>
+            <p>Tell the board that address: add a line <span class="seen">health app-three /docs</span> (with the address that gave 200) to the board's settings file. If none gave 200, add <span class="seen">health app-three off</span> and the board stops checking it.</p>
+            <div class="cmd"><span class="where">Pi</span><code>sudo nano /etc/smartdevops/apps.conf</code><button class="btn">Copy</button></div>
+            <div class="chg">changes the Pi (only the board's own settings)</div>
+            <p class="dim">The board runs nothing on the Pi. Copy a command and run it in an SSH window.</p>
+          </div>
+        </div>
+
+        <div class="it">
+          <div class="row"><span class="chev">▸</span><span class="s bad"></span>
+            <div><div class="nm">app-two-backup.service failed</div><div class="why">systemd reports the unit as failed</div></div>
+            <span class="r"><span class="pill p-bad">act now</span><span class="pill p-bad">Services</span></span></div>
+        </div>
+        <div class="it">
+          <div class="row"><span class="chev">▸</span><span class="s warn"></span>
+            <div><div class="nm">app-four: not restarted since the deploy</div><div class="why">v1.4.2 · 3f2a91c</div></div>
+            <span class="r"><span class="pill p-warn">look soon</span><span class="pill p-warn">Apps</span></span></div>
+        </div>
+        <div class="foot2">Each item now says first whether it is serious: <b>act now</b>, <b>look soon</b>, <b>usually fine</b> or <b>for information</b>. Click it for what the board saw, what it means, and what to do.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Services ===== -->
+  <section class="scene" id="sc-svc">
+    <div class="crumb">pi-demo · Services</div>
+    <div class="head"><h1>Services</h1><span class="sub hide-p">click a row with a mark for what it means</span></div>
+    <div class="wrap">
+      <div class="card">
+        <table class="tbl">
+          <tr><th>Service</th><th>State</th><th class="hide-p">Restarts 24 h</th><th></th></tr>
+          <tr class="sel"><td><b>app-two-backup.service</b></td><td><span class="pill p-bad">failed</span></td><td class="hide-p">0</td><td>▾</td></tr>
+          <tr><td><b>app-two.service</b></td><td>running</td><td class="hide-p"><span class="pill p-warn">4</span></td><td>▸</td></tr>
+          <tr><td><b>app-one.service</b></td><td>running</td><td class="hide-p">0</td><td></td></tr>
+        </table>
+      </div>
+      <div class="pane">
+        <div class="ph">app-two-backup.service</div>
+        <div class="mark"><span class="pill p-bad">failed</span> what this mark means</div>
+        <div class="guide">
+          <div class="verdict v-now"><b>Is it serious? Yes, act now.</b><span>The last backup of app-two did not finish, so your newest copy of its data may be missing. app-two itself keeps working.</span></div>
+          <h4>What the board saw</h4>
+          <p>The Pi's service manager (<span class="word" title="systemd starts and watches every program that runs in the background">systemd</span>) reports <span class="seen">app-two-backup.service</span> as <b>failed</b>: the last time it ran, it stopped with an error.</p>
+          <h4>What it means</h4>
+          <p>This is a backup job: a <span class="word" title="a timer starts a job at set times, like a scheduled task">timer</span> starts it once a day, it copies app-two's data to the backup stick and then stops. "Failed" means the copy did not complete.</p>
+          <h4>Check</h4>
+          <div class="cmd"><span class="where">Pi</span><code>journalctl -u app-two-backup.service -n 40 --no-pager</code><button class="btn">Copy</button></div>
+          <p>Shows the job's last 40 log lines. The cause is usually in the last few: a missing folder, "Permission denied", or a backup disk that is full or not plugged in.</p>
+          <h4>Fix</h4>
+          <p>Fix the cause, then run the backup once by hand. This also clears the "failed" mark.</p>
+          <div class="cmd"><span class="where">Pi</span><code>sudo systemctl start app-two-backup.service &amp;&amp; systemctl status app-two-backup.service --no-pager</code><button class="btn">Copy</button></div>
+          <div class="chg">changes the Pi</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Databases ===== -->
+  <section class="scene" id="sc-db">
+    <div class="crumb">pi-demo · Databases</div>
+    <div class="head"><h1>Databases</h1></div>
+    <div class="wrap">
+      <div class="card">
+        <table class="tbl">
+          <tr><th>Database</th><th>App</th><th>Integrity</th><th class="hide-p">Last copy</th></tr>
+          <tr class="sel"><td><b>app-one.db</b></td><td>app-one</td><td><span class="pill p-mute">next hour</span></td><td class="hide-p">5 h ago</td></tr>
+          <tr><td><b>app-two.sqlite3</b></td><td>app-two</td><td>ok</td><td class="hide-p"><span class="pill p-warn">2 days ago</span></td></tr>
+        </table>
+      </div>
+      <div class="pane">
+        <div class="ph">app-one.db</div>
+        <div class="mark"><span class="pill p-mute">next hour</span> what this mark means</div>
+        <div class="guide">
+          <div class="verdict v-info"><b>Is it serious? No, for information.</b><span>Nothing is wrong with app-one.db. The board will read it again within the hour.</span></div>
+          <h4>What the board saw</h4>
+          <p>While the board was reading app-one.db, app-one wrote to it. The board reads databases strictly without changing them, so it stopped and did not use a half-old, half-new picture.</p>
+          <h4>What it means</h4>
+          <p>app-one is busy and working. The size, tables and check shown are from the previous reading.</p>
+          <h4>What to do</h4>
+          <p>Nothing. If the mark stays for a whole day, app-one writes all the time; that is still fine, but tell Claude in a new chat so the reading can be timed better.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Logs ===== -->
+  <section class="scene" id="sc-logs">
+    <div class="crumb">pi-demo · Logs</div>
+    <div class="head"><h1>Logs</h1></div>
+    <div class="wrap">
+      <div class="card">
+        <table class="tbl">
+          <tr><th>Level</th><th>Service</th><th>Message</th><th class="hide-p">24 h</th></tr>
+          <tr class="sel"><td><span class="lv err">error</span></td><td>app-four-collector</td><td class="msg">ConnectionRefusedError: [Errno 111] Connection refused</td><td class="hide-p">288</td></tr>
+          <tr><td><span class="lv warn">warning</span></td><td>kernel</td><td class="msg">Under-voltage detected!</td><td class="hide-p">3</td></tr>
+        </table>
+      </div>
+      <div class="pane">
+        <div class="ph">app-four-collector · 288 times in 24 h · first seen 3 days ago</div>
+        <div class="mark"><span class="lv err">error</span> what this message means</div>
+        <div class="guide">
+          <div class="verdict v-soon"><b>Is it serious? Look soon.</b><span>About every 5 minutes for 3 days: app-four's collector keeps failing to reach something it needs, so it probably collects nothing.</span></div>
+          <h4>What the board saw</h4>
+          <p>The program behind <span class="seen">app-four-collector.service</span> wrote this line to the Pi's log 288 times in the last 24 hours.</p>
+          <h4>What it means</h4>
+          <p><b>"Connection refused"</b>: the program tried to connect to another program (on this Pi or elsewhere) and nothing was listening there. Usually the other program is stopped, or the address or port in the settings is wrong.</p>
+          <h4>Check</h4>
+          <div class="cmd"><span class="where">Pi</span><code>journalctl -u app-four-collector.service --since -1h --no-pager | tail -30</code><button class="btn">Copy</button></div>
+          <p>The lines around the error usually name the address it tried. Then see whether that program runs: the Services page, or <span class="seen">ss -tlnp</span> for the ports in use.</p>
+          <h4>Fix</h4>
+          <p>Start the program it needs, or correct the address in app-four's settings. The board cannot tell which; the lines above usually do.</p>
+          <p class="dim">The board knows about 15 common messages like this one. For others it explains what an error line is and how to read the service's log.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Network ===== -->
+  <section class="scene" id="sc-net">
+    <div class="crumb">pi-demo · Network</div>
+    <div class="head"><h1>Network</h1></div>
+    <div class="wrap">
+      <div class="card">
+        <table class="tbl">
+          <tr><th>Entry</th><th>App</th><th>Answer</th></tr>
+          <tr class="sel"><td class="msg">LAN *:7201</td><td>app-two</td><td><span class="pill p-bad">also on the LAN: bypasses the proxy</span></td></tr>
+          <tr><td class="msg">funnel :443 /</td><td>app-one</td><td>200 · 40 ms</td></tr>
+        </table>
+      </div>
+      <div class="pane">
+        <div class="ph">LAN *:7201 · app-two</div>
+        <div class="mark"><span class="pill p-bad">also on the LAN: bypasses the proxy</span> what this mark means</div>
+        <div class="guide">
+          <div class="verdict v-soon"><b>Is it serious? Look soon, unless a device on your network needs it.</b><span>Only devices in your home network can reach it, not the internet. But they reach app-two without the protection you put in front of it.</span></div>
+          <h4>What the board saw</h4>
+          <p>app-two accepts connections on port 7201 on <b>every</b> network of the Pi (shown as <span class="seen">*:7201</span>), including your home Wi-Fi.</p>
+          <h4>What it means</h4>
+          <p>You reach app-two through a <span class="word" title="Tailscale Funnel or a Cloudflare tunnel: the front door that handles HTTPS and, where set up, login">front door</span> (a funnel or tunnel). Because app-two also listens on the home network, a phone, TV or guest on your Wi-Fi can open it directly at the Pi's address, skipping that front door.</p>
+          <div class="caution">If a sensor or another device on your network talks to this port on purpose, closing it breaks that device. Then keep it and mute the item.</div>
+          <h4>Check</h4>
+          <div class="cmd"><span class="where">Pi</span><code>sudo ss -tnp state established '( sport = :7201 )'</code><button class="btn">Copy</button></div>
+          <p>Lists who is connected right now. Addresses like 192.168.x.x are devices on your home network.</p>
+          <h4>Fix</h4>
+          <p>In app-two's own settings, make it listen on <span class="seen">127.0.0.1</span> (this Pi only) instead of <span class="seen">0.0.0.0</span> (every network), then restart it:</p>
+          <div class="cmd"><span class="where">Pi</span><code>sudo systemctl restart app-two.service</code><button class="btn">Copy</button></div>
+          <div class="chg">changes the Pi</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  </main>
+</div>
+</div>
+<script>
+const frame = document.getElementById('frame');
+document.querySelectorAll('[data-size]').forEach((b) => b.onclick = () => {
+  frame.className = 'frame ' + b.dataset.size;
+  document.querySelectorAll('[data-size]').forEach((x) => x.classList.toggle('on', x === b));
+});
+document.querySelectorAll('[data-th]').forEach((b) => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.th;
+  document.querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('on', x === b));
+});
+function scene(k) {
+  document.querySelectorAll('.scene').forEach((s) => s.classList.toggle('on', s.id === 'sc-' + k));
+  document.querySelectorAll('[data-sc]').forEach((x) => x.classList.toggle('on', x.dataset.sc === k));
+  document.querySelectorAll('[data-nav]').forEach((x) => x.classList.toggle('on', x.dataset.nav === k));
+}
+document.querySelectorAll('[data-sc]').forEach((b) => b.onclick = () => scene(b.dataset.sc));
+document.querySelectorAll('[data-nav]').forEach((a) => a.onclick = (e) => { e.preventDefault(); scene(a.dataset.nav); });
+</script>
+</body>
+</html>

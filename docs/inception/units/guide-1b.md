@@ -1,6 +1,6 @@
 # Unit GUIDE-1b: plain guidance for every item and every mark on every screen
 
-**Status: decisions approved** (owner: "Approve both", 5 Dec 2026); waiting for "please implement"
+**Status: approved for build** (owner: "Please implement", 5 Dec 2026)
 
 Depends on: GUIDE-1 and DB-OWN (merged into `main`)
 Kind: server (guidance texts, kinds for page marks) and front end (all pages)

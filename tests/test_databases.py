@@ -635,9 +635,62 @@ class DatabasesApiTests(unittest.TestCase):
         self.assertNotIn(SECRET_ROW, raw.decode())
         r, raw = self.live.request("GET", "/api/overview", cookie=cookie)
         o = json.loads(raw)
-        self.assertEqual(o["databases"]["counts"]["databases"], 1)
-        self.assertEqual(o["databases"]["top"][0]["name"], "app.db")
+        # app.db, plus the board's own store, which the board adds itself (DB-OWN, D118)
+        self.assertEqual(o["databases"]["counts"]["databases"], 2)
+        self.assertIn("app.db", [t["name"] for t in o["databases"]["top"]])
+        self.assertIn("smartdevops.sqlite3", [x["name"] for x in d["snapshot"]["databases"]])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnStoreTests(unittest.TestCase):
+    """DB-OWN (D118): the board's own store is measured by the board, not by the root helper."""
+
+    def setUp(self):
+        self.tmp = support.TempDir()
+        self.own = self.tmp.path / "smartdevops.sqlite3"
+        self.store = Store(self.own)
+        self.store.setup()
+        self.backups = self.tmp.path / "backups"
+        self.backups.mkdir()
+        (self.backups / "smartdevops-2026-12-04.sqlite3").write_bytes(b"x" * 10)
+        self.file = self.tmp.path / "dbs.json"
+        self.col = cd.DatabasesCollector(self.store, dbs_file=self.file, now=lambda: NOW, monotonic=lambda: 1000.0,
+                                         own_store=self.own, backup_dir=str(self.backups))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_helper_error_replaced_by_own_reading(self):
+        bad = db_entry("smartdevops.sqlite3", app="smartdevops", path=str(self.own), integrity=None, tables=[],
+                       error="unable to open database file")
+        other = db_entry("app", error=None)
+        helper_file(self.file, [other, bad])
+        snap = self.col.run_once()
+        mine = [d for d in snap["databases"] if d["name"] == "smartdevops.sqlite3"][0]
+        self.assertIsNone(mine["error"])
+        self.assertEqual(mine["integrity"], "ok")
+        self.assertEqual(mine["read_mode"], "by the board itself")
+        self.assertEqual(mine["journal_mode"], "wal")
+        self.assertGreater(mine["size"], 0)
+        self.assertIsNotNone(mine["schema_version"])
+        self.assertTrue(any(t["name"] == "schema_version" for t in mine["tables"]))
+        self.assertEqual(mine["backup"]["latest"]["name"], "smartdevops-2026-12-04.sqlite3")
+        theirs = [d for d in snap["databases"] if d["name"] == "app"][0]
+        self.assertEqual(theirs, {**other, **{k: theirs[k] for k in theirs if k not in other}})     # untouched
+        view = cd.databases_view(self.store, NOW)
+        self.assertFalse(any("smartdevops.sqlite3" in i["title"] for i in cd.attention(view)))
+
+    def test_added_when_helper_did_not_list_it(self):
+        helper_file(self.file, [db_entry("app")])
+        snap = self.col.run_once()
+        self.assertIn("smartdevops.sqlite3", [d["name"] for d in snap["databases"]])
+
+    def test_nothing_changes_without_own_store(self):
+        col = cd.DatabasesCollector(self.store, dbs_file=self.file, now=lambda: NOW, monotonic=lambda: 1000.0)
+        bad = db_entry("smartdevops.sqlite3", path=str(self.own), error="unable to open database file")
+        helper_file(self.file, [bad])
+        snap = col.run_once()
+        self.assertEqual(snap["databases"][0]["error"], "unable to open database file")

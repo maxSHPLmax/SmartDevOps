@@ -1,6 +1,6 @@
 # Unit DB-OWN: the board reports its own store
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "Please implement", 5 Dec 2026)
 
 Depends on: none beyond `main`
 Kind: server (small)

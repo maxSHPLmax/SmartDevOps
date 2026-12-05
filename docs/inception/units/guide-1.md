@@ -1,6 +1,6 @@
 # Unit GUIDE-1: what to do for each "Needs a look" item, with Copy
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "Please implement", 5 Dec 2026)
 
 Depends on: ALERT-1 (merged into `main`)
 Kind: server (item kinds, guidance texts) and front end

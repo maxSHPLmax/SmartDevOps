@@ -103,6 +103,8 @@ def is_new(d: dict, now: datetime) -> bool:
 class DatabasesCollector:
     store: Store
     dbs_file: Path = Path("/var/lib/smartdevops-dbs/dbs.json")
+    own_store: Path | None = None        # DB-OWN (D118): the board's own store, read by the board itself
+    backup_dir: str = ""
     now: Callable[[], datetime] = utcnow
     monotonic: Callable[[], float] = time.monotonic
     last_run: float = 0.0
@@ -141,9 +143,63 @@ class DatabasesCollector:
         snap["_s3b"] = snap.get("marks") == MARKS_VERSION and bool(snap.get("databases"))
         return snap
 
+    def own_entry(self, helper_entry: dict | None) -> dict:
+        """DB-OWN (D118): the board's own store, measured by the board. The root helper cannot read it reliably:
+        the store is in WAL mode with short connections, and the helper's sandbox may not write `-shm`. The app
+        may, so it opens its own file read-only the normal way (never `immutable`) with the helper's limits."""
+        from . import db_helper as dh
+        import sqlite3
+        path = str(self.own_store)
+        out = {**(helper_entry or {"name": Path(path).name, "app": "smartdevops", "path": path}),
+               "exists": False, "error": None, "size": None, "wal_size": None, "mtime": None, "page_size": None,
+               "page_count": None, "journal_mode": None, "encoding": None, "user_version": None,
+               "schema_version": None, "integrity": None, "tables": [], "read_mode": "by the board itself"}
+        if self.backup_dir:
+            out["backup"] = dh.backup_state(self.backup_dir)
+        try:
+            st = Path(path).stat()
+        except OSError as exc:
+            out["error"] = "missing" if isinstance(exc, FileNotFoundError) else (exc.strerror or str(exc))
+            return out
+        out.update(exists=True, size=st.st_size, mtime=dh._mtime(st))
+        try:
+            out["wal_size"] = Path(path + "-wal").stat().st_size
+        except OSError:
+            out["wal_size"] = 0
+        try:
+            conn = dh.open_ro(path, immutable=False)
+        except sqlite3.Error as exc:
+            out["error"] = "cannot open read-only: %s" % exc
+            return out
+        try:
+            for key in ("page_size", "page_count", "journal_mode", "encoding", "user_version"):
+                out[key] = conn.execute("PRAGMA %s" % key).fetchone()[0]
+            out["tables"], out["schema_version"] = dh.structure(conn, dh.COUNT_SECONDS)
+            try:
+                res = dh._limited(conn, dh.CHECK_SECONDS, "PRAGMA quick_check")
+                out["integrity"] = "ok" if res and res[0][0] == "ok" else "; ".join(r[0] for r in res[:3])[:300]
+            except dh.TooSlow:
+                out["integrity"] = "too slow"
+        except sqlite3.Error as exc:
+            out["error"] = str(exc)[:200]
+        finally:
+            conn.close()
+        return out
+
+    def _replace_own(self, dbs: list[dict]) -> list[dict]:
+        if not self.own_store:
+            return dbs
+        own = str(self.own_store)
+        same = lambda d: d.get("path") and Path(d["path"]).as_posix() == Path(own).as_posix()
+        helper = next((d for d in dbs if same(d)), None)
+        mine = self.own_entry(helper)
+        return [mine if same(d) else d for d in dbs] if helper else dbs + [mine]
+
     def run_once(self) -> dict:
         self.seen_mtime = self._mtime()
         data = self.read_file()
+        if data["ok"]:
+            data["databases"] = self._replace_own(data.get("databases") or [])
         now = self.now()
         taken = iso(now)
         snap = mask_obj({

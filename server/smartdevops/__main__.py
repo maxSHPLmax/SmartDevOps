@@ -51,7 +51,8 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
 
     # S3: databases (the root helper writes the file; the Refresh request file starts it too)
     if databases is None:
-        databases = collect_databases.DatabasesCollector(store, dbs_file=config.dbs_file)
+        databases = collect_databases.DatabasesCollector(store, dbs_file=config.dbs_file, own_store=config.db_path,
+                                                         backup_dir=config.backup_dir)
     app.databases = databases
 
     # S4: apps and host services (the root apps helper writes the git data; the Refresh request file starts it too)

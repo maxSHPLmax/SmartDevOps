@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Projects (mock 15)</title>
+<!-- Mock 15: Projects. The board reads the owner's GitHub repositories (read-only API calls) and shows each project,
+     its latest handover and a Copy button for the "continue from scratch" prompt. All names, dates and texts are synthetic. -->
+<style>
+:root{
+  --bg:#eaecef;--surface:#fff;--ink:#1b1f24;--muted:#56606c;--line:#d3d8de;--line2:#b4bcc6;--soft:#f1f3f5;
+  --accent:#1c5ec7;--accent-soft:#e3ebf9;--warn:#855000;--warn-soft:#fbeed2;--bad:#b42318;--bad-soft:#fbe4e1;--ok:#1a7a35;--ok-soft:#e2f2e6;
+  --pub:#6f2fc4;--pub-soft:#e8e6f6;--on-accent:#fff;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  --r-card:6px;--r-chip:3px;--fs:13px;
+}
+:root[data-theme=dark]{
+  --bg:#15171b;--surface:#1e2126;--ink:#e3e6ea;--muted:#98a1ad;--line:#30353c;--line2:#454c55;--soft:#262a30;
+  --accent:#6ea4ff;--accent-soft:#1c2d4d;--warn:#e5b04f;--warn-soft:#35290f;--bad:#ff8f84;--bad-soft:#3b1f1c;--ok:#5fd08a;--ok-soft:#14301f;
+  --pub:#b48cf0;--pub-soft:#25223f;--on-accent:#07162f;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#c9ced5;font:var(--fs)/1.35 var(--font);color:var(--ink)}
+:root[data-theme=dark] body{background:#0b0c0e}
+.mockbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#111;color:#ddd;font-size:12.5px}
+.mockbar b{color:#fff}.mockbar button{background:#333;color:#eee;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}
+.mockbar button.on{background:#fff;color:#111}
+.frame{margin:16px auto;background:var(--bg);border:1px solid var(--line2);overflow:hidden}
+.frame.wide{width:1280px;height:860px}.frame.phone{width:390px;height:780px;border-radius:18px}
+.app{display:grid;grid-template-columns:80px 1fr;grid-template-rows:44px 1fr;height:100%}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line2)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.logo i{width:24px;height:24px;border-radius:4px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.host{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-chip);padding:1px 6px}
+.sp{flex:1}
+.fresh{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.btn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.sm{padding:1px 7px;font-size:11.5px}
+.ico{width:28px;padding:4px 0;text-align:center}
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 0;overflow:auto}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;color:var(--muted);font-size:11px;text-decoration:none;border-left:2px solid transparent}
+.rail a span{font-size:16px;line-height:1}
+.rail a.on{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft)}
+main{overflow:auto;padding:0 18px 40px}
+.crumb{color:var(--muted);font-size:12px;margin:12px 0 2px}
+.head{display:flex;align-items:flex-end;gap:12px;margin-bottom:10px}
+h1{font-size:18px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px}
+.kpi .k{color:var(--muted);font-size:11.5px}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .v.warn{color:var(--warn)}
+.kpi .s{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;gap:4px;padding-left:8px;position:relative;z-index:1}
+.tabs a{display:flex;align-items:center;gap:6px;padding:6px 14px;color:var(--muted);cursor:pointer;white-space:nowrap;
+  border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;background:var(--soft);margin-bottom:-1px}
+.tabs a.on{color:var(--ink);font-weight:600;background:var(--surface);border-color:var(--line2);padding-bottom:7px}
+.tabs a em{font-style:normal;font-size:11.5px;color:var(--muted);font-weight:400}
+.tabbody{background:var(--surface);border:1px solid var(--line2);border-radius:0 var(--r-card) var(--r-card) var(--r-card)}
+.tbar{display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.search{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 8px;font:inherit;font-size:12.5px;width:180px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:10px;align-items:start;padding:0 12px 12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line2);border-top:1px solid var(--line);border-right:1px solid var(--line);background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th:last-child{border-right:0}
+.tablebox{border:1px solid var(--line);border-radius:4px;overflow:hidden}
+td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}
+tr.sel td{background:var(--accent-soft)!important}
+tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+.dim{color:var(--muted)}
+.pill{font-size:11px;padding:0 6px;border-radius:3px;font-weight:600;white-space:nowrap}
+.p-ok{background:var(--ok-soft);color:var(--ok)}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-bad{background:var(--bad-soft);color:var(--bad)}
+.p-mute{background:var(--soft);color:var(--muted);border:1px solid var(--line)}.p-info{background:var(--accent-soft);color:var(--accent)}
+.tag{font-size:11px;border-radius:var(--r-chip);padding:0 5px;font-family:var(--mono)}
+.t-pub{background:var(--pub-soft);color:var(--pub)}.t-priv{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.foot{padding:6px 12px;color:var(--muted);font-size:11.5px}
+.kv{display:grid;grid-template-columns:104px minmax(0,1fr);gap:5px 8px;padding:10px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}
+.sec{padding:8px 12px;border-top:1px solid var(--line)}
+.sec h4{margin:0 0 4px;font-size:12px;color:var(--muted);font-weight:600}
+.sec ul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.5}
+.sec p{margin:0;font-size:12.5px;line-height:1.5}
+.verdict{margin:10px 12px;padding:8px 10px;border-radius:4px;border:1px solid var(--line2);font-size:12.5px;line-height:1.5}
+.verdict.fine{background:var(--ok-soft);border-color:var(--ok)}.verdict.soon{background:var(--warn-soft);border-color:var(--warn)}
+.verdict b{display:block;margin-bottom:2px}
+.prompt{margin:0 12px 10px;border:1px solid var(--line2);border-radius:4px;background:var(--soft)}
+.prompt pre{margin:0;padding:8px 10px;font-family:var(--mono);font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:150px;overflow:auto}
+.prompt .bar{display:flex;align-items:center;gap:8px;padding:5px 10px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px}
+.w{border-bottom:1px dotted var(--muted);cursor:help}
+.view{display:none}.view.on{display:block}
+.mlist{display:none}
+.mrow{padding:8px 12px;border-bottom:1px solid var(--line)}
+.mrow .l1{display:flex;align-items:center;gap:6px;font-weight:600}.mrow .l1 .r{margin-left:auto}
+.mrow .l2{color:var(--muted);font-size:12px;margin:2px 0 0}
+.resume{padding:4px 12px 12px}
+.resume .it{display:grid;grid-template-columns:150px minmax(0,1fr) 110px;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px;align-items:start}
+.resume .it .r{text-align:right;color:var(--muted);font-size:11.5px}
+.phone .app{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 52px}
+.phone .fresh{font-size:0}
+.phone .rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:0;overflow:hidden}
+.phone .rail a{border-left:0;border-top:2px solid transparent;flex:1}
+.phone .rail a.on{border-top-color:var(--accent)}
+.phone .hide-p,.phone .rail .hide-p{display:none}
+.phone main{padding:0 10px 20px}
+.phone .kpis{grid-template-columns:1fr 1fr}.phone .kpi:last-child{display:none}
+.phone .layout{grid-template-columns:minmax(0,1fr);padding:0 0 8px}
+.phone .tabs{overflow-x:auto;padding-left:0}
+.phone .tablebox{border:0}
+.phone table.proj{display:none}.phone .mlist{display:block}
+.phone .host{display:none}
+.phone .search{width:100%}
+.phone .resume .it{grid-template-columns:1fr}.phone .resume .it .r{text-align:left}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <b>Mock 15 · Projects</b>
+  <span>Screen <button data-size="wide" class="on">Wide 1280</button> <button data-size="phone">Phone 390</button></span>
+  <span>Theme <button data-th="light" class="on">Light</button> <button data-th="dark">Dark</button></span>
+  <span>Read from GitHub, read-only. Click a project; click Copy prompt. Synthetic data.</span>
+</div>
+
+<div class="frame wide" id="frame">
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>SD</i>SmartDevOps</div>
+    <span class="host">pi-demo · Debian 13 · arm64</span>
+    <span class="sp"></span>
+    <span class="fresh"><span class="dot"></span>GitHub read 6 min ago</span>
+    <button class="btn">↻ Refresh</button>
+    <button class="btn ico" title="Theme">◐</button>
+  </header>
+  <nav class="rail">
+    <a href="#"><span>▦</span>Overview</a>
+    <a href="#"><span>⚙</span>Services</a>
+    <a href="#" class="hide-p"><span>⛁</span>Databases</a>
+    <a href="#"><span>▣</span>Apps</a>
+    <a href="#"><span>⇄</span>Network</a>
+    <a href="#" class="hide-p"><span>⌂</span>Host</a>
+    <a href="#" class="hide-p"><span>≣</span>Logs</a>
+    <a href="#" class="hide-p"><span>▤</span>Handbook</a>
+    <a href="#" class="hide-p"><span>🔔</span>Alerts</a>
+    <a href="#" class="on"><span>◫</span>Projects</a>
+  </nav>
+  <main>
+    <div class="crumb">pi-demo · Projects</div>
+    <div class="head"><h1>Projects</h1><span class="sub hide-p">your GitHub repositories, their latest handover and where to continue</span></div>
+    <section class="kpis">
+      <div class="kpi"><div class="k">Projects</div><div class="v">6</div><div class="s">5 shown, 1 hidden by you</div></div>
+      <div class="kpi"><div class="k">Handover is current</div><div class="v">4</div><div class="s">newer than its last push</div></div>
+      <div class="kpi"><div class="k">Need a look</div><div class="v warn">2</div><div class="s">old handover or unmerged work</div></div>
+      <div class="kpi"><div class="k">Open unit branches</div><div class="v">3</div><div class="s">built, not yet merged</div></div>
+      <div class="kpi"><div class="k">Access</div><div class="v" style="font-size:16px;padding:4px 0">read-only ✓</div><div class="s">token: set · never shown</div></div>
+    </section>
+
+    <div class="tabs"><a class="on" data-tab="list">Projects <em>5</em></a><a data-tab="resume">Where to continue <em>5</em></a></div>
+    <div class="tabbody">
+
+    <div class="view on" id="v-list">
+      <div class="tbar"><span>Read from GitHub every 15 min · shows what is pushed, not what is only on a PC</span><span class="sp"></span><input class="search hide-p" placeholder="Search projects"></div>
+      <div class="layout">
+        <div class="tablebox">
+          <table class="proj"><thead><tr><th style="width:26%">Project</th><th style="width:11%">Repo</th><th style="width:15%">Last push</th><th style="width:14%">Handover</th><th style="width:16%">Open work</th><th>State</th></tr></thead><tbody>
+            <tr class="sel" data-p="0"><td><b>smartdevops</b></td><td><span class="tag t-pub">public</span></td><td>6 Dec, 2 h ago</td><td>6 Dec</td><td>0 branches</td><td><span class="pill p-ok">current</span></td></tr>
+            <tr data-p="1"><td><b>heatpump-app</b></td><td><span class="tag t-priv">private</span></td><td>5 Dec</td><td>5 Dec</td><td>1 unit branch</td><td><span class="pill p-warn">unmerged work</span></td></tr>
+            <tr data-p="2"><td><b>dm-cockpit</b></td><td><span class="tag t-priv">private</span></td><td>2 Dec</td><td>2 Dec</td><td>0 branches</td><td><span class="pill p-ok">current</span></td></tr>
+            <tr data-p="3"><td><b>garden-notes</b></td><td><span class="tag t-priv">private</span></td><td>11 Nov</td><td>no handover</td><td>0 branches</td><td><span class="pill p-warn">no handover</span></td></tr>
+            <tr data-p="4"><td><b>demo-site</b></td><td><span class="tag t-pub">public</span></td><td>30 Oct</td><td>30 Oct</td><td>0 branches</td><td><span class="pill p-mute">quiet 37 days</span></td></tr>
+          </tbody></table>
+          <div class="mlist">
+            <div class="mrow"><div class="l1">smartdevops <span class="r"><span class="pill p-ok">current</span></span></div><div class="l2">public · pushed 6 Dec · handover 6 Dec</div></div>
+            <div class="mrow"><div class="l1">heatpump-app <span class="r"><span class="pill p-warn">unmerged work</span></span></div><div class="l2">private · pushed 5 Dec · 1 unit branch</div></div>
+            <div class="mrow"><div class="l1">dm-cockpit <span class="r"><span class="pill p-ok">current</span></span></div><div class="l2">private · pushed 2 Dec · handover 2 Dec</div></div>
+            <div class="mrow"><div class="l1">garden-notes <span class="r"><span class="pill p-warn">no handover</span></span></div><div class="l2">private · pushed 11 Nov</div></div>
+            <div class="mrow"><div class="l1">demo-site <span class="r"><span class="pill p-mute">quiet 37 days</span></span></div><div class="l2">public · pushed 30 Oct</div></div>
+          </div>
+          <div class="foot">Hidden by you: 1 repository (deny-list in the env file). Forks and archived repositories are skipped.</div>
+        </div>
+
+        <div class="panel" id="detail">
+          <div class="ph"><span id="d-name">smartdevops</span><span class="r"><span class="pill p-ok" id="d-pill">current</span></span></div>
+          <dl class="kv">
+            <dt>What it is</dt><dd id="d-what">Read-only board of the Raspberry Pi backend.</dd>
+            <dt>Branch</dt><dd class="mono" id="d-branch">main · last commit 6 Dec</dd>
+            <dt>Open work</dt><dd id="d-open">no unit branches, no open pull requests</dd>
+            <dt>Decisions</dt><dd id="d-dec">last ID D129 · queue: 19 units, all built</dd>
+          </dl>
+          <div class="verdict fine" id="d-verdict"><b>Is it serious? Usually fine.</b><span id="d-vtext">The handover is dated the same day as the last push, so what it says matches the code on GitHub.</span></div>
+          <div class="sec"><h4>State (from the latest handover, <span id="d-hdate">6 Dec 2026</span>)</h4><ul id="d-state"><li>Everything up to the plain-guidance unit is built and running on the Pi.</li><li>The last decision is D129.</li></ul></div>
+          <div class="sec"><h4>Open items</h4><ul id="d-items"><li>One app's backup service failed with “Permission denied”; the fix was given, not yet confirmed.</li><li>Light theme not checked in a browser.</li></ul></div>
+          <div class="sec"><h4>Next step</h4><p id="d-next">Ask whether the backup fix worked, then pick the next unit from the backlog.</p></div>
+          <div class="sec" style="padding-bottom:4px"><h4>Continue from scratch</h4><p class="dim" style="font-size:12px">Paste this into a new chat in the project folder. It is the prompt written at the end of the last chat.</p></div>
+          <div class="prompt"><pre id="d-prompt">You are the design session of this project. Read CLAUDE.md and the latest handover in docs/handover/. Then report the state briefly and propose what to do next.</pre>
+            <div class="bar"><button class="btn pri sm" id="copy">Copy prompt</button><span id="copied"></span><span class="sp"></span><span>from docs/handover/handover-2026-12-06.md</span></div></div>
+          <div class="foot"><a href="#" style="color:var(--accent)">Open the handover on GitHub ↗</a></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="v-resume">
+      <div class="tbar"><span>Each project's “Next step”, newest activity first. Close the chats, open this, pick one.</span></div>
+      <div class="resume">
+        <div class="it"><b>smartdevops</b><span>Ask whether the backup fix worked, then pick the next unit from the backlog.</span><span class="r">handover 6 Dec</span></div>
+        <div class="it"><b>heatpump-app</b><span>Review branch <span class="mono">unit/forecast-2</span>, merge it, deploy.</span><span class="r">handover 5 Dec</span></div>
+        <div class="it"><b>dm-cockpit</b><span>Start the mock for the weekly report page.</span><span class="r">handover 2 Dec</span></div>
+        <div class="it"><b>garden-notes</b><span class="dim">no handover found. Write one at the end of the next chat.</span><span class="r">–</span></div>
+        <div class="it"><b>demo-site</b><span>Nothing planned. Quiet for 37 days.</span><span class="r">handover 30 Oct</span></div>
+      </div>
+    </div>
+
+    </div>
+  </main>
+</div>
+</div>
+
+<script>
+const P=[
+ {n:'smartdevops',pill:['current','p-ok'],what:'Read-only board of the Raspberry Pi backend.',branch:'main · last commit 6 Dec',open:'no unit branches, no open pull requests',dec:'last ID D129 · queue: 19 units, all built',v:['fine','Is it serious? Usually fine.','The handover is dated the same day as the last push, so what it says matches the code on GitHub.'],hd:'6 Dec 2026',st:['Everything up to the plain-guidance unit is built and running on the Pi.','The last decision is D129.'],it:['One app’s backup service failed with “Permission denied”; the fix was given, not yet confirmed.','Light theme not checked in a browser.'],nx:'Ask whether the backup fix worked, then pick the next unit from the backlog.',pr:'You are the design session of SmartDevOps. Read CLAUDE.md, docs/inception/design-session.md and the latest handover. Then report the state briefly and propose what to do next.',hf:'handover-2026-12-06.md'},
+ {n:'heatpump-app',pill:['unmerged work','p-warn'],what:'Heat pump control and statistics.',branch:'main · last commit 5 Dec',open:'1 unit branch built, not merged: unit/forecast-2',dec:'last ID D88 · queue: 1 unit waiting for merge',v:['soon','Is it serious? Look soon.','A finished branch is on GitHub but not merged into main. Nothing is broken; the work simply is not live yet. Merge it, or the next chat will start from old code.'],hd:'5 Dec 2026',st:['Forecast unit built and tested on its own branch.','Main is unchanged since 3 Dec.'],it:['Merge unit/forecast-2.','Deploy to the Pi after the merge.'],nx:'Review branch unit/forecast-2, merge it, deploy.',pr:'You are the design session of heatpump-app. Read CLAUDE.md and the latest handover in docs/handover/. Then report the state briefly and propose what to do next.',hf:'handover-2026-12-05.md'},
+ {n:'dm-cockpit',pill:['current','p-ok'],what:'Dashboard for the owner’s delivery data.',branch:'main · last commit 2 Dec',open:'no unit branches',dec:'last ID D212 · queue: all built',v:['fine','Is it serious? Usually fine.','Handover and last push are from the same day.'],hd:'2 Dec 2026',st:['Reports pages built and deployed.'],it:['Weekly report page not designed yet.'],nx:'Start the mock for the weekly report page.',pr:'You are the design session of dm-cockpit. Read CLAUDE.md and the latest handover. Then report the state and propose what to do next.',hf:'handover-2026-12-02.md'},
+ {n:'garden-notes',pill:['no handover','p-warn'],what:'Personal notes app.',branch:'main · last commit 11 Nov',open:'no unit branches',dec:'no decision log found',v:['soon','Is it serious? Look soon.','The board found no <span class="w" title="A file in docs/handover/ written at the end of a chat">handover</span> in this repository. Without one, a new chat has to rediscover the state from the code. It does not affect the app.'],hd:'none',st:['No handover found.'],it:['–'],nx:'Write a handover at the end of the next chat.',pr:'No prompt found: this repository has no docs/handover/ folder.',hf:'none'},
+ {n:'demo-site',pill:['quiet 37 days','p-mute'],what:'Public demo page.',branch:'main · last commit 30 Oct',open:'no unit branches',dec:'last ID D14 · queue: all built',v:['fine','Is it serious? Usually fine.','Nothing was pushed for 37 days. That is normal for a finished project.'],hd:'30 Oct 2026',st:['Finished; nothing planned.'],it:['–'],nx:'Nothing planned.',pr:'You are the design session of demo-site. Read CLAUDE.md and the latest handover. Then report the state.',hf:'handover-2026-10-30.md'}
+];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+function show(i){const p=P[i];$$('#v-list tbody tr').forEach(r=>r.classList.toggle('sel',+r.dataset.p===i));
+ $('#d-name').textContent=p.n;const pl=$('#d-pill');pl.textContent=p.pill[0];pl.className='pill '+p.pill[1];
+ $('#d-what').textContent=p.what;$('#d-branch').textContent=p.branch;$('#d-open').textContent=p.open;$('#d-dec').textContent=p.dec;
+ const v=$('#d-verdict');v.className='verdict '+p.v[0];v.innerHTML='<b>'+p.v[1]+'</b><span>'+p.v[2]+'</span>';
+ $('#d-hdate').textContent=p.hd;$('#d-state').innerHTML=p.st.map(x=>'<li>'+x+'</li>').join('');$('#d-items').innerHTML=p.it.map(x=>'<li>'+x+'</li>').join('');
+ $('#d-next').textContent=p.nx;$('#d-prompt').textContent=p.pr;$('#copied').textContent='';
+ $('#d-prompt').parentNode.querySelector('.bar span.sp').nextElementSibling.textContent=p.hf==='none'?'':'from docs/handover/'+p.hf;}
+$$('#v-list tbody tr').forEach(r=>r.onclick=()=>show(+r.dataset.p));
+$$('.tabs a').forEach(a=>a.onclick=()=>{$$('.tabs a').forEach(x=>x.classList.toggle('on',x===a));$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+a.dataset.tab));});
+$('#copy').onclick=()=>{const t=$('#d-prompt').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>{}).finally(()=>{$('#copied').textContent='Copied ✓';});};
+$$('[data-size]').forEach(b=>b.onclick=()=>{$('#frame').className='frame '+b.dataset.size;$$('[data-size]').forEach(x=>x.classList.toggle('on',x===b));});
+$$('[data-th]').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.th==='dark'?'dark':'';$$('[data-th]').forEach(x=>x.classList.toggle('on',x===b));});
+</script>
+</body>
+</html>

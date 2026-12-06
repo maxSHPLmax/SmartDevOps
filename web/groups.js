@@ -23,8 +23,10 @@ export function groupOf(name) { return GROUPS.find((g) => g.pages.includes(name)
 export function visiblePages(g, pages) { return g.pages.filter((p) => pages[p]); }
 export function visibleGroups(pages) { return GROUPS.filter((g) => visiblePages(g, pages).length); }
 
-// Hook for PROJ-1: the Projects group count. Null while the page does not exist.
-export function projectsCount() { return null; }
+// PROJ-1: the Projects group count (projects that look soon). Null until the first answer or while the page does not exist.
+let projectsN = null;
+export function projectsCount() { return projectsN; }
+export const hrefOf = (name, pages) => (name === 'overview' ? '#/' : `#/${(pages[name] && pages[name].path) || name}`);
 
 function groupCount(g) {
   if (g.id === 'alerts') return { n: problems, bad: true };
@@ -46,12 +48,12 @@ export function renderNav(name, pages) {
     const first = visiblePages(g, pages)[0];
     const on = active && active.id === g.id;
     const c = groupCount(g);
-    return h('a', { href: first === 'overview' ? '#/' : `#/${first}`, class: on ? 'on' : null, 'aria-current': on ? 'page' : null },
+    return h('a', { href: hrefOf(first, pages), class: on ? 'on' : null, 'aria-current': on ? 'page' : null },
       h('span', { class: 'ic', text: g.icon }), g.label, badge(c.n, c.bad, 'nb'));
   }), h('div', { class: 'rail-foot' }, 'Read-only', h('br'), h('span', { id: 'version', text: rail.dataset.version || '' })));
   tabs.replaceChildren(...(active ? visiblePages(active, pages) : []).map((p) => {
     const on = p === name;
-    return h('a', { href: p === 'overview' ? '#/' : `#/${p}`, class: on ? 'on' : null, 'aria-current': on ? 'page' : null },
+    return h('a', { href: hrefOf(p, pages), class: on ? 'on' : null, 'aria-current': on ? 'page' : null },
       pages[p].title, badge(pageBadges[p], false, 'tb'));
   }));
   const open = tabs.querySelector('a.on');
@@ -69,7 +71,10 @@ export function setBadge(page, n) {
 export async function refreshBadges(force = false) {
   if (!force && Date.now() - stamp < 30000) return;
   stamp = Date.now();
-  const [ov, al] = await Promise.all([api.get('/api/overview').catch(() => null), api.get('/api/alerts').catch(() => null)]);
+  const wantProjects = Boolean(last.pages.projects);
+  const [ov, al, pj] = await Promise.all([api.get('/api/overview').catch(() => null), api.get('/api/alerts').catch(() => null),
+    wantProjects ? api.get('/api/projects').catch(() => null) : null]);
+  if (pj && pj.counts) { projectsN = pj.off ? null : pj.counts.look_soon || 0; pageBadges.projects = projectsN || 0; }
   if (ov && Array.isArray(ov.attention)) {
     const counts = {};
     for (const i of ov.attention) {

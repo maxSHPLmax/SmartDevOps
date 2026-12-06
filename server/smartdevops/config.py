@@ -35,6 +35,11 @@ class Config:
     alert_summary: str = "07:00"
     alert_quiet: str = "23:00-07:00"
     alert_max_per_day: int = 6
+    # PROJ-1 (D134, D135): the owner's GitHub account, an optional read-only token (never shown or logged), hidden repositories
+    github_owner: str = ""
+    github_token: str = field(default="", repr=False)
+    github_deny: tuple[str, ...] = ()
+    github_interval: int = 900
 
     @property
     def db_path(self) -> Path:
@@ -96,6 +101,16 @@ def load(env: dict | None = None) -> Config:
                 raise ConfigError("%s must look like %s" % (env_key, "07:00" if kw_key == "alert_summary" else "23:00-07:00 (or empty for none)"))
             kw[kw_key] = value
     kw["alert_max_per_day"] = max(1, _int(env, "SDO_ALERT_MAX_PER_DAY", 6))
+    owner = env.get("SDO_GITHUB_OWNER", "").strip()
+    if owner and not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", owner):
+        raise ConfigError("SDO_GITHUB_OWNER must be a GitHub account name")
+    kw["github_owner"] = owner
+    kw["github_token"] = env.get("SDO_GITHUB_TOKEN", "").strip()
+    deny = [n.strip() for n in env.get("SDO_GITHUB_DENY", "").split(",") if n.strip()]
+    if any(not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", n) for n in deny):
+        raise ConfigError("SDO_GITHUB_DENY must be repository names separated by commas")
+    kw["github_deny"] = tuple(deny)
+    kw["github_interval"] = max(300, _int(env, "SDO_GITHUB_INTERVAL", 900))
     web = env.get("SDO_WEB_DIR", "").strip()
     if web:
         kw["web_dir"] = Path(web)

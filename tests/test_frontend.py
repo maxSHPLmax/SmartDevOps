@@ -41,11 +41,10 @@ class FrontEndTests(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, "%s does not parse: %s" % (p.name, r.stderr[-300:]))
 
     def test_groups_cover_every_page_once(self):
-        """NAV-1: every page of the registry is in exactly one group; no group lists a missing page
-        (the Projects pages arrive in PROJ-1 and are the only allowed gap)."""
+        """NAV-1: every page of the registry is in exactly one group; no group lists a missing page (PROJ-1 added the Projects pages)."""
         reg = (WEB / "pages.js").read_text(encoding="utf-8")
         body = reg.split("export const pages = {", 1)[1].split("};", 1)[0]
-        pages = set(re.findall(r"^\s*(\w+),?\s*$", body, flags=re.M))
+        pages = set(re.findall(r"^\s*(\w+)(?::\s*\w+)?,?\s*$", body, flags=re.M))
         self.assertIn("overview", pages)
         self.assertNotIn("more", pages)
         text = (WEB / "groups.js").read_text(encoding="utf-8")
@@ -55,11 +54,21 @@ class FrontEndTests(unittest.TestCase):
         for gid, raw in groups:
             names = re.findall(r"'(\w+)'", raw)
             for n in names:
-                if gid != "projects":
-                    self.assertIn(n, pages, "group %s lists missing page %s" % (gid, n))
+                self.assertIn(n, pages, "group %s lists missing page %s" % (gid, n))
             seen += names
         self.assertEqual(len(seen), len(set(seen)), "a page is in two groups")
         self.assertEqual(pages - set(seen), set(), "page without a group: %s" % (pages - set(seen)))
+
+    def test_projects_pages_are_registered_with_their_addresses(self):
+        """PROJ-1 (D138): #/projects, #/projects/continue and #/projects/handovers."""
+        reg = (WEB / "pages.js").read_text(encoding="utf-8")
+        for name in ("projects", "continue: continuePage", "handovers"):
+            self.assertIn(name, reg)
+        text = (WEB / "projects.js").read_text(encoding="utf-8")
+        self.assertIn("path: 'projects/continue'", text)
+        self.assertIn("path: 'projects/handovers'", text)
+        self.assertIn("rel: 'noopener noreferrer'", text)           # links to GitHub open in a new tab safely
+        self.assertNotIn("fetch(", text)                            # only api.js talks to the server; nothing calls GitHub from the page
 
     def test_shell_has_no_old_menu(self):
         html = (WEB / "index.html").read_text(encoding="utf-8")

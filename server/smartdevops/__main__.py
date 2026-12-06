@@ -22,7 +22,7 @@ def _ts(text) -> float:
         return 0.0
 
 
-def build_app(config, collector=None, services=None, databases=None, apps=None, network=None, logs=None, alerts=None, start=False):
+def build_app(config, collector=None, services=None, databases=None, apps=None, network=None, logs=None, alerts=None, projects=None, start=False):
     """Build the app with every unit's routes. Later units hook in here."""
     import os
 
@@ -184,6 +184,14 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
     app.post("/api/alerts/unmute", unmute)
     app.get("/api/handbook.md", handbook_md)
 
+    # PROJ-1: projects and handovers read from GitHub (read-only). Not part of "Needs a look", the alerts or the agent tools (D137).
+    from urllib.parse import urlsplit
+    if projects is None:
+        projects = make_projects(config, store)
+    app.projects = projects
+    app.get("/api/projects", lambda r: (200, projects.projects_view()))
+    app.get("/api/handovers", lambda r: (200, projects.handovers_view(urlsplit(r.h.path).query)))
+
     def refresh(_r):
         ran = collector.refresh()
         services.refresh(request_ports=True)     # the request file also starts the databases helper
@@ -191,6 +199,7 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         apps.refresh()
         network.refresh()        # reads the current ports file; the helper's fresh one is picked up when written
         logs.refresh()           # the same: the logs helper's new file is picked up within a minute
+        projects.refresh()       # a reading of GitHub in the background, at most once a minute
         return 200, {"ran": ran, **overview_payload()}
 
     app.post("/api/refresh", refresh)
@@ -202,7 +211,14 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
         network.start()
         logs.start()
         alerts.start()
+        projects.start()
     return app
+
+
+def make_projects(config, store):
+    from . import projects
+    return projects.Reader(store, owner=config.github_owner, token=config.github_token, deny=config.github_deny,
+                           interval=config.github_interval)
 
 
 def make_alerts(config, store):

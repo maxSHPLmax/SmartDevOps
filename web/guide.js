@@ -44,7 +44,7 @@ function rich(text, words, used) {
 function cmdRow(c, fixRow, words, used) {
   return [
     h('div', { class: 'gcmd' },
-      h('span', { class: 'where', text: 'Pi' }),
+      h('span', { class: 'where', text: c.where === 'pc' ? 'PC' : 'Pi', title: c.where === 'pc' ? 'Run on your PC (PowerShell), in the project folder' : 'Run on the Pi' }),
       h('code', { text: c.cmd }),
       h('button', { class: 'btn sm', type: 'button', 'data-act': 'copycmd', 'data-text': c.cmd }, 'Copy')),
     fixRow && c.changes ? h('div', { class: 'gchg', text: c.cmd.includes('/etc/smartdevops/') ? "changes the Pi (only the board's own settings)" : 'changes the Pi' }) : null,
@@ -74,7 +74,9 @@ export function guidePanel(item, { pageLink = true } = {}) {
     ...part('Check', g.check, false),
     ...part(g.fix && g.fix.some((f) => f.cmd) ? 'Fix' : 'What to do', g.fix, true),
     (g.check || []).concat(g.fix || []).some((c) => c.cmd)
-      ? h('p', { class: 'gnote dim', text: 'The board runs nothing on the Pi. Copy a command and run it in an SSH window.' }) : null,
+      ? h('p', { class: 'gnote dim', text: (g.check || []).concat(g.fix || []).filter((c) => c.cmd).every((c) => c.where === 'pc')
+        ? 'The board runs nothing. Copy a command and run it in PowerShell on your PC, in the project folder. It only reads.'
+        : 'The board runs nothing on the Pi. Copy a command and run it in an SSH window.' }) : null,
     pageLink && g.page && !location.hash.startsWith(`#/${g.page}`) ? h('a', { href: `#/${g.page}`, text: 'Open the page ›' }) : null);
 }
 

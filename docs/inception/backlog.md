@@ -19,8 +19,11 @@ Index of proposed and open work. The decision log and the briefs win.
 | AG-2 agent access (mock 11, D86 to D96) | Built (D95), deployed, connected from the PC 4 Dec 2026 (D97) |
 | OPS-1 runner and board | Parked, not planned (D98) |
 | Alerts (mock 12, D99 to D107) | Built (D108), deployed and working on the Pi 5 Dec 2026 (D109) |
-| GUIDE-1 what to do (mock 13, D110 to D117) | Approved 5 Dec 2026; brief `units/guide-1.md` proposed, build record D119 reserved |
-| DB-OWN own store read by the board (D118) | Approved 5 Dec 2026; brief `units/db-own.md` proposed, build record D120 reserved |
+| GUIDE-1 what to do (mock 13, D110 to D117) | Built (D119), deployed |
+| DB-OWN own store read by the board (D118) | Built (D120), deployed |
+| GUIDE-1b plain guidance (mock 14, D121 to D128) | Built (D129), deployed 6 Dec 2026, owner confirmed it works |
+| NAV-1 menu in four groups (mock 16, D130, D131) | Approved for build 6 Dec 2026; brief `units/nav-1.md`, build record D139 |
+| PROJ-1 Projects, Where to continue, Handovers from GitHub (mocks 15, 17, D132 to D138) | Approved for build 6 Dec 2026 (after NAV-1); brief `units/proj-1.md`, build record D140 |
 | install.sh: serve entry not created on first install | Open (D22); the step now checks and reports (D28) |
 | Open questions | Q-S3-2, Q-S3b-1, Q-S3b-2, Q-S4-2, Q-UI1-1 (in their briefs) |
 | Dependency health from the apps' own records (D13) | Left out of S5; later if wanted |

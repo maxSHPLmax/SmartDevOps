@@ -1,6 +1,7 @@
 // Shell: navigation, theme, sign-out and the page modules. Delegated clicks via data-act only.
 import { api } from './api.js';
 import { guideActions } from './guide.js';
+import { refreshBadges, renderNav } from './groups.js';
 import { pages } from './pages.js';
 
 const view = document.getElementById('view');
@@ -12,6 +13,7 @@ let current = null;
 // '#/services/timers' -> ['services', 'timers']
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
+  // '#/more' (the removed More page) and unknown names open the overview
   const name = pages[parts[0]] ? parts[0] : 'overview';
   return [name, parts[1] || ''];
 }
@@ -19,7 +21,8 @@ function route() {
 async function show() {
   const [name, sub] = route();
   const page = pages[name];
-  for (const a of document.querySelectorAll('[data-page]')) a.classList.toggle('on', a.dataset.page === name);
+  renderNav(name, pages);
+  refreshBadges();
   title.textContent = page.title;
   subtitle.textContent = page.subtitle || '';
   crumb.textContent = `SmartDevOps · ${page.title}`;
@@ -42,7 +45,7 @@ const actions = {
     await api.post('/api/signout', {}).catch(() => {});
     location.replace('/signin');
   },
-  refresh() { if (current && current.refresh) current.refresh(); },
+  refresh() { refreshBadges(true); if (current && current.refresh) current.refresh(); },
   // GUIDE-1b: shared by every page with marks (D125)
   copycmd(el) { guideActions.copycmd(el); },
   word(el) { guideActions.word(el); },
@@ -58,6 +61,9 @@ document.addEventListener('click', (e) => {
 
 window.addEventListener('hashchange', show);
 api.get('/api/me').then((me) => {
-  document.getElementById('version').textContent = me.version ? `Version ${me.version}` : '';
+  const v = me.version ? `Version ${me.version}` : '';
+  document.getElementById('nav').dataset.version = v;
+  const el = document.getElementById('version');
+  if (el) el.textContent = v;
 }).catch(() => {});
 show();

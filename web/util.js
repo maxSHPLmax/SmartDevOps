@@ -1,3 +1,4 @@
+import { setBadge } from './groups.js';
 // Small formatting helpers shared by the pages.
 export function bytes(n) {
   if (n === null || n === undefined) return '?';
@@ -49,10 +50,5 @@ export function fresh(d, warnAfter = 900, badAfter = 3600) {
   document.getElementById('fresh-text').textContent = d && d.taken_at ? `Snapshot ${ago(age)}` : 'No snapshot yet';
 }
 
-// Menu badge on Logs (S6): error groups of the last 24 hours; hidden at 0.
-export function setLogsBadge(n) {
-  const b = document.getElementById('logs-badge');
-  if (!b) return;
-  b.hidden = !n;
-  b.textContent = n ? String(n) : '';
-}
+// Badge on the Logs tab (S6): error groups of the last 24 hours; hidden at 0. Drawn by groups.js (NAV-1).
+export function setLogsBadge(n) { setBadge('logs', n); }

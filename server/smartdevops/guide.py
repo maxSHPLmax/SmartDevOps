@@ -52,8 +52,11 @@ WORDS = {
     "deploy": "putting a new version of an app's code on the Pi.",
     "fstab": "the file /etc/fstab that lists the disks and sticks the Pi attaches at boot.",
     "SSH": "the terminal window you use to log in to the Pi from your PC.",
+    "handover": "the note written at the end of a chat: where the project stands, what is still open and what to do next.",
+    "branch": "a separate line of work in a project's history (git); the main line is usually called main.",
+    "merge": "joining the work of a branch into the main line of the project.",
 }
-_WORD_RE = {w: re.compile(r"(?<![\w/:.-])%s(?![\w-]|:\d|\.\w)" % re.escape(w), 0 if w.isupper() or w[0].isdigit() else re.I) for w in WORDS}
+_WORD_RE = {w: re.compile(r"(?<![\w/:.-])%s(?![\w-]|:\d|\.\w|/)" % re.escape(w), 0 if w.isupper() or w[0].isdigit() else re.I) for w in WORDS}
 
 
 def q(value) -> str:
@@ -72,8 +75,9 @@ def app_of(unit: str) -> str:
     return re.sub(r"-(backup|api|collector|server|db-server|worker)$", "", stem) or stem
 
 
-def check(cmd: str, note: str = "") -> dict:
-    return {"cmd": cmd, "note": note}
+def check(cmd: str, note: str = "", where: str = "") -> dict:
+    """A read-only command to copy. `where` "pc" marks one that runs on the owner's PC (PowerShell), not on the Pi."""
+    return {"cmd": cmd, "note": note, **({"where": where} if where else {})}
 
 
 def fix(cmd: str | None, note: str = "") -> dict:
@@ -733,6 +737,97 @@ def helper_error(s):
               [say("If the error names a line in a settings file under /etc/smartdevops, correct that line.")])
 
 
+# ---- projects (PROJ-1, D137): read from GitHub; the commands run on the owner's PC and only read ------------------
+
+def _pc(cmd: str, note: str) -> dict:
+    return check(cmd, note, "pc")
+
+
+def _repo(s) -> str:
+    return str(s.get("repo") or "this project")
+
+
+def proj_unmerged(s):
+    repo, main = _repo(s), s.get("default") or "main"
+    names = [str(b) for b in (s.get("branches") or [])]
+    first = names[0] if names else "unit/<name>"
+    return _g("soon", "Work built on a separate branch is not merged yet, so the main line of %s does not have it." % repo,
+              "On GitHub, %s has %s ahead of %s: %s." % (repo, _n(len(names), "work branch"), main, ", ".join(names) or "none named"),
+              "A work branch is where one piece of work is built. \"Ahead\" means it holds changes that %s does not have. "
+              "Until you merge it, the work is not part of the project, and a new chat that starts from %s will not know about it." % (main, main),
+              [_pc("git branch -r --no-merged %s" % q(main), "Run it in the project folder. It lists the branches on GitHub whose work is not in %s yet." % main),
+               _pc("git log --oneline %s..origin/%s" % (q(main), q(first)), "Shows the commits that only this branch has.")],
+              [say("Read the branch's last report, then merge it yourself when you are happy with it. The board never merges or changes anything.")])
+
+
+def proj_handover_old(s):
+    repo, days = _repo(s), s.get("days")
+    return _g("soon", "Code was pushed after the last handover, so the handover may not describe %s as it is now." % repo,
+              "The newest handover in %s is dated %s. The last push to GitHub was %s, %s later." % (
+                  repo, s.get("handover") or "?", s.get("pushed") or "?", _n(days, "day") if days is not None else "some days"),
+              "A handover is the note written at the end of a chat. Work was pushed after it, so a new chat that starts from the handover "
+              "would miss what happened since.",
+              [_pc("git log -5 --oneline", "Run it in the project folder. Commits newer than the handover date are work the handover does not mention.")],
+              [say("At the end of your next chat in this project, ask Claude for a new handover.")])
+
+
+def proj_no_handover(s):
+    repo = _repo(s)
+    return _g("soon", "A new chat has no note to start from, so it has to work out where %s stands by reading the code." % repo,
+              "The board looked in docs/handover/ of %s on GitHub and found no files there (or no such folder)." % repo,
+              "A handover is the note written at the end of a chat: where the project stands, what is open and what to do next. "
+              "Without one, the \"Where to continue\" page has nothing to show for this project.",
+              [_pc("git ls-files docs/handover", "Run it in the project folder. Empty output means no handover is committed in your copy either.")],
+              [say("At the end of your next chat in this project, ask Claude for a handover and commit it in docs/handover/. "
+                   "If this project does not use handovers, add its name to SDO_GITHUB_DENY in the Pi's settings to hide it.")])
+
+
+def proj_quiet(s):
+    repo, days = _repo(s), s.get("days")
+    return _g("info", "Nothing was pushed for a long time. That is normal for a finished project.",
+              "The last push to %s was on %s, %s ago." % (repo, s.get("pushed") or "?", _n(days, "day") if days is not None else "a long time"),
+              "The board only sees what is pushed. Quiet for 30 days or more means nothing changed on GitHub; work that exists "
+              "only on your PC is not visible here.",
+              [_pc("git status --short", "Run it in the project folder. Any line it prints is work that was never committed.")],
+              [say("Nothing to do. To hide a finished project, add its name to SDO_GITHUB_DENY in the Pi's settings.")])
+
+
+def proj_current(s):
+    repo = _repo(s)
+    return _g("fine", "The handover matches the last push, so a new chat can start from it.",
+              "The newest handover in %s is dated %s, the last push was %s, and no work branch is ahead of %s." % (
+                  repo, s.get("handover") or "?", s.get("pushed") or "?", s.get("default") or "main"),
+              "The note written at the end of the last chat is not older than the code on GitHub, so it should describe the project as it is.",
+              [_pc("git status --short", "The board sees only what is pushed. Run it in the project folder to see work that exists only on your PC.")],
+              [say("Nothing to do. Use \"Copy prompt\" to continue from scratch.")])
+
+
+def proj_github_error(s):
+    what = "the list of repositories" if not s.get("repo") else s["repo"]
+    return _g("soon", "The project pages may be out of date until the next reading works.",
+              "The board asked GitHub for %s and the answer was: %s." % (what, s.get("reason") or "an error"),
+              "The board reads GitHub itself, every 15 minutes, and keeps what it read last time. A failed reading leaves the old data in place.",
+              [say("The short reason above says what went wrong: no network means the Pi cannot reach the internet; a timeout means GitHub was too slow.")],
+              [say("Nothing to change if it was a one-off. The board tries again at the next reading; Refresh asks for one now.")])
+
+
+def proj_rate_limit(s):
+    return _g("fine", "GitHub limits how often the board may ask. It waits and tries again by itself.",
+              "GitHub said the board used up the requests it allows per hour. It waits until %s." % (s.get("reset") or "the reset time"),
+              "GitHub allows only a few requests an hour without a token and many more with one. Nothing is lost: what the board read earlier stays on the page.",
+              [say("The page shows the time of the next try.")],
+              [say("If this happens often and no token is set, make a read-only token on GitHub and put it in SDO_GITHUB_TOKEN in the Pi's settings.")])
+
+
+def proj_token_rejected(s):
+    return _g("soon", "Private projects cannot be read until the token is replaced. Public ones still work.",
+              "GitHub answered HTTP 401 to the token in the Pi's settings: it does not accept the token.",
+              "HTTP 401 means GitHub does not know the token. It was typed wrongly, it expired or you revoked it.",
+              [say("On GitHub, open Settings, Developer settings, Fine-grained tokens and look at the token's expiry date.")],
+              [say("Make a new fine-grained token (Contents: read, Metadata: read, only your repositories), put it in SDO_GITHUB_TOKEN in "
+                   "/etc/smartdevops/smartdevops.env on the Pi, and restart the board.")])
+
+
 GUIDES: dict[str, Callable[[dict], dict]] = {
     "unit-failed": unit_failed, "backup-failed": backup_failed, "backup-old": backup_old, "backup-not-run": backup_not_run,
     "disk-unreadable": disk_unreadable, "disk-full": disk_full, "temperature": temperature, "memory": memory,
@@ -748,6 +843,9 @@ GUIDES: dict[str, Callable[[dict], dict]] = {
     "net-tunnel-down": net_tunnel_down, "net-outside-not-seen": net_outside_not_seen, "net-outside-error": net_outside_error,
     "logs-app-errors": logs_app_errors, "logs-group": logs_group, "logs-line-limit": logs_line_limit,
     "kernel-power": kernel_power, "kernel-oom": kernel_oom, "helper-error": helper_error,
+    "proj-unmerged": proj_unmerged, "proj-handover-old": proj_handover_old, "proj-no-handover": proj_no_handover,
+    "proj-quiet": proj_quiet, "proj-current": proj_current, "proj-github-error": proj_github_error,
+    "proj-rate-limit": proj_rate_limit, "proj-token-rejected": proj_token_rejected,
 }
 
 

@@ -7,6 +7,7 @@ import { host } from './host.js';
 import { logs } from './logs.js';
 import { network } from './network.js';
 import { overview } from './overview.js';
+import { continuePage, handovers, projects } from './projects.js';
 import { services } from './services.js';
 
 export const pages = {
@@ -19,4 +20,7 @@ export const pages = {
   logs,
   handbook,
   alerts,
+  projects,
+  continue: continuePage,
+  handovers,
 };

@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP), ALERT-1 (Telegram alerts), GUIDE-1 (what to do for each item that needs a look) and GUIDE-1b (plain guidance for every mark on every page). NAV-1 groups the menu: Infrastructure, Projects (shown once its pages exist), Alerts and Documents in the rail (bottom bar on a phone), the pages of the open group as tabs under the header, with counts from "Needs a look" and open problems. Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP), ALERT-1 (Telegram alerts), GUIDE-1 (what to do for each item that needs a look) and GUIDE-1b (plain guidance for every mark on every page). PROJ-1 adds the Projects group (your GitHub repositories, where to continue, handovers). NAV-1 groups the menu: Infrastructure, Projects (shown once its pages exist), Alerts and Documents in the rail (bottom bar on a phone), the pages of the open group as tabs under the header, with counts from "Needs a look" and open problems. Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -128,7 +128,7 @@ The board sends a Telegram message when its "Needs a look" list gets a new probl
 sudo smartdevops-alert-test
 ```
 
-Summary time, quiet hours (they hold the summary and reminders, not new problems) and the daily cap (6) are settings in the same file. The Alerts page shows what is open, mutes ("Mute 7 d") and the exact text sent in the last 7 days. The only outside call the board ever makes is this one HTTPS POST to `api.telegram.org`.
+Summary time, quiet hours (they hold the summary and reminders, not new problems) and the daily cap (6) are settings in the same file. The Alerts page shows what is open, mutes ("Mute 7 d") and the exact text sent in the last 7 days. The board's outside calls are this one HTTPS POST to `api.telegram.org` and, since PROJ-1, the read-only GitHub reading below (`api.github.com`).
 
 ### What to do (GUIDE-1)
 
@@ -142,6 +142,30 @@ GUIDE-1b makes the guidance plain and puts it everywhere:
 - A health check or a public entry is explained by its answer: 404 means "running, wrong address", 401/403 a login, 3xx a redirect, 5xx an error inside the app, no answer "down or stuck".
 - On Services, Host, Databases, Apps, Network and Logs, the detail pane of a marked row explains the mark the same way. Marks of rows without a detail pane (timers, deploys, copies) and of the page itself (a failed reading, a settings line not understood, the line limit) are listed in a card that opens like "Needs a look".
 - Log messages are explained from a fixed table of common ones (connection refused, timed out, permission denied, no space, address in use, name resolution, certificate, database locked, out of memory, under-voltage, Python traceback, systemd failure lines); other messages get a general text.
+
+### Projects (PROJ-1)
+
+The Projects group (Projects, Where to continue, Handovers) shows your GitHub repositories as projects: what each is, its newest handover (`docs/handover/`), unmerged `unit/*` branches, and a **Copy prompt** button with the prompt that ends the last chat. The board reads GitHub itself every 15 minutes and keeps what it read in its own store. **GET only, `api.github.com` only, nothing is ever written to GitHub**; it shows what is pushed, not what exists only on your PC. It reads only `CLAUDE.md`, the files in `docs/handover/`, `docs/inception/queue.md`, the branch list and the open pull requests. All text is masked before it is stored or shown. Project states are not part of "Needs a look", the alerts or the agent tools.
+
+On your PC (PowerShell), to get the code onto `main` and try it without a token (public repositories only; set a password first as under "Run locally"):
+
+```
+cd D:\Projects\SmartDevOps; git switch main; git merge --no-ff unit/proj-1; python -m unittest discover -s tests; git push origin main
+cd server; $env:SDO_DATA_DIR="$PWD\..\.localdata"; $env:SDO_WEB_DIR="..\web"; $env:SDO_SECURE_COOKIE="0"; $env:SDO_GITHUB_OWNER="your-github-login"; python -m smartdevops serve
+```
+
+For private repositories, make a **fine-grained token** on github.com (Settings, Developer settings, Personal access tokens, Fine-grained tokens): only the repositories to show, Repository permissions Contents = Read-only and Metadata = Read-only, nothing else. Keep it out of chats, files in the repository and your PC's history; it goes only into the Pi's settings file.
+
+On the Pi (bash), after `git pull` in the checkout:
+
+```
+sudo nano /etc/smartdevops/smartdevops.env      # add SDO_GITHUB_OWNER=<your login>, SDO_GITHUB_TOKEN=<the token>, optionally SDO_GITHUB_DENY=name1,name2
+sudo bash deploy/install.sh
+sudo systemctl restart smartdevops
+sudo journalctl -u smartdevops -n 20 --no-pager  # no token appears in the log
+```
+
+The first reading happens a minute after the start; Refresh asks for one. `SDO_GITHUB_INTERVAL` (default 900, at least 300) changes the pace. Without `SDO_GITHUB_OWNER` the pages say "Projects off: no GitHub owner set". A wrong token shows "GitHub does not accept the token" with its guide; the rate limit shows "GitHub rate limit, resets HH:MM".
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

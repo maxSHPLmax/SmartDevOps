@@ -13,6 +13,8 @@ let current = null;
 // '#/services/timers' -> ['services', 'timers']
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
+  const own = Object.keys(pages).find((n) => pages[n].path && pages[n].path === parts.slice(0, 2).join('/'));
+  if (own) return [own, ''];
   // '#/more' (the removed More page) and unknown names open the overview
   const name = pages[parts[0]] ? parts[0] : 'overview';
   return [name, parts[1] || ''];

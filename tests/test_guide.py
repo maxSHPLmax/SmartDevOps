@@ -11,10 +11,10 @@ from smartdevops.mask import SECRET_KEY
 
 import test_handbook as th
 
-KIND_RE = re.compile(r'"((?:unit|backup|disk|db|app|net|logs|kernel|throttling|host|helper)-[a-z-]+|temperature|memory)"')
+KIND_RE = re.compile(r'"((?:unit|backup|disk|db|app|net|logs|kernel|throttling|host|helper|proj)-[a-z-]+|temperature|memory)"')
 NOT_KINDS = {"backup-result"}          # an allow-list command name, not an item kind
 SOURCES = ("collect_host.py", "collect_services.py", "collect_databases.py", "collect_apps.py", "collect_network.py", "collect_logs.py",
-           "marks.py")
+           "marks.py", "projects.py")
 LEVELS = {"now", "soon", "fine", "info"}
 
 SUBJECTS = {
@@ -48,6 +48,12 @@ SUBJECTS = {
     "logs-group": {"unit": "app-four-collector.service", "app": "app-four", "level": "err", "message": "Connection refused", "n24": 288, "own": True},
     "logs-line-limit": {"units": ["noisy.service"]}, "kernel-power": {"message": "Undervoltage detected!", "n24": 3},
     "kernel-oom": {"message": "Out of memory: Killed process 123 (python3)"}, "helper-error": {"page": "apps", "text": "apps.conf line 4: unknown word"},
+    # PROJ-1 (D137): project states; the commands run on the owner's PC and only read
+    "proj-unmerged": {"repo": "demo-app", "default": "main", "branches": ["unit/forecast-2", "unit/b"]},
+    "proj-handover-old": {"repo": "demo-app", "handover": "1 Dec", "pushed": "6 Dec", "days": 5},
+    "proj-no-handover": {"repo": "demo-app"}, "proj-quiet": {"repo": "demo-app", "pushed": "30 Oct", "days": 37},
+    "proj-current": {"repo": "demo-app", "handover": "6 Dec", "pushed": "6 Dec", "default": "main"},
+    "proj-github-error": {"repo": "demo-app", "reason": "timeout"}, "proj-rate-limit": {"reset": "14:20"}, "proj-token-rejected": {},
 }
 
 
@@ -107,6 +113,34 @@ class CoverageTests(unittest.TestCase):
     def test_unknown_kind(self):
         self.assertIsNone(guide.guide({"kind": "something-new", "subject": {}}))
         self.assertIsNone(guide.guide({"title": "no kind"}))
+
+
+class ProjectGuideTests(unittest.TestCase):
+    """PROJ-1 (D137): commands run on the owner's PC, never sudo, never anything that changes; every value is quoted (D114)."""
+    def test_pc_commands_only_read_and_are_marked(self):
+        for kind in (k for k in SUBJECTS if k.startswith("proj-")):
+            g = guide.guide_for(kind, SUBJECTS[kind], "projects")
+            for c in g["check"] + g["fix"]:
+                if c.get("cmd"):
+                    self.assertEqual(c.get("where"), "pc", kind)
+                    self.assertRegex(c["cmd"], r"^git (branch|log|status|ls-files) ", kind)
+                    self.assertNotIn("sudo", c["cmd"], kind)
+                    self.assertFalse(c.get("changes"), kind)
+
+    def test_values_are_quoted(self):
+        g = guide.guide_for("proj-unmerged", {"repo": "x", "default": "main; rm -rf /", "branches": ["unit/a b"]}, "projects")
+        cmds = [c["cmd"] for c in g["check"] if c.get("cmd")]
+        self.assertIn("git branch -r --no-merged 'main; rm -rf /'", cmds)
+        self.assertEqual(shlex.split(cmds[1])[-1], "main; rm -rf /..origin/unit/a b")
+
+    def test_levels(self):
+        lv = lambda k: guide.guide_for(k, SUBJECTS[k])["serious"]["level"]
+        self.assertEqual([lv("proj-unmerged"), lv("proj-handover-old"), lv("proj-no-handover"), lv("proj-quiet"), lv("proj-current")],
+                         ["soon", "soon", "soon", "info", "fine"])
+        self.assertEqual(lv("proj-token-rejected"), "soon")
+        self.assertIn("14:20", guide.guide_for("proj-rate-limit", SUBJECTS["proj-rate-limit"])["seen"])
+        self.assertIn("HTTP 401", guide.guide_for("proj-token-rejected", {})["seen"])
+        self.assertIn("timeout", guide.guide_for("proj-github-error", SUBJECTS["proj-github-error"])["seen"])
 
 
 class AnswerTests(unittest.TestCase):

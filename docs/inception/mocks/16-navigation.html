@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Grouped menu (mock 16)</title>
+<!-- Mock 16: the menu in four groups (Infrastructure, Projects, Alerts, Documents). Only the navigation is new;
+     the page under it is the existing Services page, drawn small. Click the groups and the page tabs. Synthetic data. -->
+<style>
+:root{
+  --bg:#eaecef;--surface:#fff;--ink:#1b1f24;--muted:#56606c;--line:#d3d8de;--line2:#b4bcc6;--soft:#f1f3f5;
+  --accent:#1c5ec7;--accent-soft:#e3ebf9;--warn:#855000;--warn-soft:#fbeed2;--bad:#b42318;--bad-soft:#fbe4e1;--ok:#1a7a35;--ok-soft:#e2f2e6;
+  --on-accent:#fff;--font:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --r-card:6px;--r-chip:3px;--fs:13px;
+}
+:root[data-theme=dark]{
+  --bg:#15171b;--surface:#1e2126;--ink:#e3e6ea;--muted:#98a1ad;--line:#30353c;--line2:#454c55;--soft:#262a30;
+  --accent:#6ea4ff;--accent-soft:#1c2d4d;--warn:#e5b04f;--warn-soft:#35290f;--bad:#ff8f84;--bad-soft:#3b1f1c;--ok:#5fd08a;--ok-soft:#14301f;
+  --on-accent:#07162f;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#c9ced5;font:var(--fs)/1.35 var(--font);color:var(--ink)}
+:root[data-theme=dark] body{background:#0b0c0e}
+.mockbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#111;color:#ddd;font-size:12.5px}
+.mockbar b{color:#fff}.mockbar button{background:#333;color:#eee;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}
+.mockbar button.on{background:#fff;color:#111}
+.frame{margin:16px auto;background:var(--bg);border:1px solid var(--line2);overflow:hidden}
+.frame.wide{width:1280px;height:700px}.frame.phone{width:390px;height:780px;border-radius:18px}
+.app{display:grid;grid-template-columns:96px 1fr;grid-template-rows:44px 1fr;height:100%}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line2)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.logo i{width:24px;height:24px;border-radius:4px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.host{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-chip);padding:1px 6px}
+.sp{flex:1}
+.fresh{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.btn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.ico{width:28px;padding:4px 0;text-align:center}
+/* group rail */
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 0}
+.rail a{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;color:var(--muted);font-size:11.5px;cursor:pointer;border-left:2px solid transparent}
+.rail a span{font-size:18px;line-height:1}
+.rail a.on{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft);font-weight:600}
+.rail .n{position:absolute;top:6px;right:14px;font-size:10px;font-weight:600;background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:0 5px}
+.rail .n.bad{background:var(--bad-soft);color:var(--bad)}
+main{overflow:auto;padding:0 18px 40px}
+/* page tabs of the active group */
+.subnav{display:flex;gap:2px;margin:12px 0 4px;border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}
+.subnav a{padding:7px 14px;color:var(--muted);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
+.subnav a.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.subnav a em{font-style:normal;font-size:10.5px;font-weight:600;margin-left:5px;border-radius:8px;padding:0 5px;background:var(--warn-soft);color:var(--warn)}
+.crumb{color:var(--muted);font-size:12px;margin:10px 0 2px}
+h1{font-size:18px;margin:0 0 10px;font-weight:600}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:6px 10px;background:var(--soft);border-bottom:1px solid var(--line2)}
+td{padding:6px 10px;border-bottom:1px solid var(--line)}
+.pill{font-size:11px;padding:0 6px;border-radius:3px;font-weight:600}
+.p-ok{background:var(--ok-soft);color:var(--ok)}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-bad{background:var(--bad-soft);color:var(--bad)}
+.dim{color:var(--muted)}
+.empty{padding:26px 14px;color:var(--muted);text-align:center}
+.legend{margin:14px 0 0;padding:10px 12px;border:1px dashed var(--line2);border-radius:var(--r-card);color:var(--muted);font-size:12px;line-height:1.5}
+.legend b{color:var(--ink)}
+/* phone */
+.phone .app{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 58px}
+.phone .fresh{font-size:0}.phone .host{display:none}
+.phone .rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:0}
+.phone .rail a{flex:1;border-left:0;border-top:2px solid transparent;padding:6px 2px}
+.phone .rail a.on{border-top-color:var(--accent)}
+.phone .rail .n{right:22%;top:3px}
+.phone main{padding:0 10px 20px}
+.phone .subnav{margin-top:8px}
+.phone .hide-p{display:none}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <b>Mock 16 · Grouped menu</b>
+  <span>Screen <button data-size="wide" class="on">Wide 1280</button> <button data-size="phone">Phone 390</button></span>
+  <span>Theme <button data-th="light" class="on">Light</button> <button data-th="dark">Dark</button></span>
+  <span>Click a group on the left (bottom on a phone), then a page tab. Counts are "needs a look" items. Synthetic data.</span>
+</div>
+
+<div class="frame wide" id="frame">
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>SD</i>SmartDevOps</div>
+    <span class="host">pi-demo · Debian 13 · arm64</span>
+    <span class="sp"></span>
+    <span class="fresh"><span class="dot"></span>Snapshot 4 min ago</span>
+    <button class="btn">↻ Refresh</button>
+    <button class="btn ico" title="Theme">◐</button>
+  </header>
+  <nav class="rail" id="rail">
+    <a data-g="infra" class="on"><span>▦</span>Infrastructure<b class="n">4</b></a>
+    <a data-g="proj"><span>◫</span>Projects<b class="n" style="display:none"></b></a>
+    <a data-g="alerts"><span>🔔</span>Alerts<b class="n bad">1</b></a>
+    <a data-g="docs"><span>▤</span>Documents</a>
+  </nav>
+  <main>
+    <nav class="subnav" id="subnav"></nav>
+    <div class="crumb" id="crumb"></div>
+    <h1 id="title"></h1>
+    <div class="panel" id="page"></div>
+    <div class="legend"><b>Rules shown here.</b> The left menu has four groups. The tabs under the header are the pages of the active group; the open page's group stays highlighted, also when you arrive by a link.
+      The number on a group counts its "needs a look" items. On a phone the four groups sit at the bottom and the page tabs scroll sideways at the top. Every page keeps its own address.</div>
+  </main>
+</div>
+</div>
+
+<script>
+const G={
+ infra:{pages:['Overview','Services','Databases','Apps','Network','Host','Logs'],badge:{Services:'2',Apps:'1',Logs:'1'}},
+ proj:{pages:['Projects','Where to continue','Handovers'],badge:{Projects:'2'}},
+ alerts:{pages:['Alerts'],badge:{}},
+ docs:{pages:['Handbook'],badge:{}}
+};
+const NAMES={infra:'Infrastructure',proj:'Projects',alerts:'Alerts',docs:'Documents'};
+const SAMPLE={
+ Services:'<div class="ph">Services <span class="r">12 units</span></div><table><thead><tr><th>Unit</th><th>State</th><th class="hide-p">Restarts</th></tr></thead><tbody><tr><td><b>app-one.service</b></td><td>running</td><td class="hide-p">0</td></tr><tr><td><b>app-two-backup.service</b></td><td><span class="pill p-bad">failed</span></td><td class="hide-p">0</td></tr><tr><td><b>app-two.service</b></td><td>running</td><td class="hide-p"><span class="pill p-warn">4</span></td></tr></tbody></table>',
+ Projects:'<div class="ph">Projects <span class="r">5</span></div><table><thead><tr><th>Project</th><th>Handover</th><th>State</th></tr></thead><tbody><tr><td><b>smartdevops</b></td><td>6 Dec</td><td><span class="pill p-ok">current</span></td></tr><tr><td><b>heatpump-app</b></td><td>5 Dec</td><td><span class="pill p-warn">unmerged work</span></td></tr></tbody></table>',
+ Alerts:'<div class="ph">Needs a look now <span class="r">what the board alerts on</span></div><table><tbody><tr><td><span class="pill p-bad">problem</span></td><td>Pi</td><td>Kernel: under-voltage detected</td></tr></tbody></table>'
+};
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let g='infra',pg='Overview';
+function draw(){
+ $$('#rail a').forEach(a=>a.classList.toggle('on',a.dataset.g===g));
+ $('#subnav').innerHTML=G[g].pages.map(p=>'<a data-p="'+p+'" class="'+(p===pg?'on':'')+'">'+p+(G[g].badge[p]?'<em>'+G[g].badge[p]+'</em>':'')+'</a>').join('');
+ $('#crumb').textContent='pi-demo · '+NAMES[g]+' · '+pg;$('#title').textContent=pg;
+ $('#page').innerHTML=SAMPLE[pg]||'<div class="empty">The '+pg+' page, as already drawn in its own mock'+(pg==='Handovers'?' (mock 17)':pg==='Where to continue'?' (mock 15)':'')+'.</div>';
+ $$('#subnav a').forEach(a=>a.onclick=()=>{pg=a.dataset.p;draw();});
+}
+$$('#rail a').forEach(a=>a.onclick=()=>{g=a.dataset.g;pg=G[g].pages[0];draw();});
+$$('[data-size]').forEach(b=>b.onclick=()=>{$('#frame').className='frame '+b.dataset.size;$$('[data-size]').forEach(x=>x.classList.toggle('on',x===b));});
+$$('[data-th]').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.th==='dark'?'dark':'';$$('[data-th]').forEach(x=>x.classList.toggle('on',x===b));});
+draw();
+</script>
+</body>
+</html>

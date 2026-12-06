@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartDevOps · Handovers (mock 17)</title>
+<!-- Mock 17: Projects > Handovers, in the grouped menu of mock 16. Every handover of every project, newest first;
+     open one to read it and copy its paste prompt. Read from GitHub, read-only. Synthetic data. -->
+<style>
+:root{
+  --bg:#eaecef;--surface:#fff;--ink:#1b1f24;--muted:#56606c;--line:#d3d8de;--line2:#b4bcc6;--soft:#f1f3f5;
+  --accent:#1c5ec7;--accent-soft:#e3ebf9;--warn:#855000;--warn-soft:#fbeed2;--bad:#b42318;--bad-soft:#fbe4e1;--ok:#1a7a35;--ok-soft:#e2f2e6;
+  --on-accent:#fff;--font:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --r-card:6px;--r-chip:3px;--fs:13px;
+}
+:root[data-theme=dark]{
+  --bg:#15171b;--surface:#1e2126;--ink:#e3e6ea;--muted:#98a1ad;--line:#30353c;--line2:#454c55;--soft:#262a30;
+  --accent:#6ea4ff;--accent-soft:#1c2d4d;--warn:#e5b04f;--warn-soft:#35290f;--bad:#ff8f84;--bad-soft:#3b1f1c;--ok:#5fd08a;--ok-soft:#14301f;
+  --on-accent:#07162f;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#c9ced5;font:var(--fs)/1.35 var(--font);color:var(--ink)}
+:root[data-theme=dark] body{background:#0b0c0e}
+.mockbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#111;color:#ddd;font-size:12.5px}
+.mockbar b{color:#fff}.mockbar button{background:#333;color:#eee;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}
+.mockbar button.on{background:#fff;color:#111}
+.frame{margin:16px auto;background:var(--bg);border:1px solid var(--line2);overflow:hidden}
+.frame.wide{width:1280px;height:820px}.frame.phone{width:390px;height:780px;border-radius:18px}
+.app{display:grid;grid-template-columns:96px 1fr;grid-template-rows:44px 1fr;height:100%}
+.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line2)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.logo i{width:24px;height:24px;border-radius:4px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.host{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-chip);padding:1px 6px}
+.sp{flex:1}
+.fresh{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.btn{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.sm{padding:1px 8px;font-size:11.5px}
+.ico{width:28px;padding:4px 0;text-align:center}
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 0}
+.rail a{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;color:var(--muted);font-size:11.5px;border-left:2px solid transparent}
+.rail a span{font-size:18px;line-height:1}
+.rail a.on{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft);font-weight:600}
+.rail .n{position:absolute;top:6px;right:14px;font-size:10px;font-weight:600;background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:0 5px}
+.rail .n.bad{background:var(--bad-soft);color:var(--bad)}
+main{overflow:auto;padding:0 18px 40px}
+.subnav{display:flex;gap:2px;margin:12px 0 4px;border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}
+.subnav a{padding:7px 14px;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
+.subnav a.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.subnav a em{font-style:normal;font-size:10.5px;font-weight:600;margin-left:5px;border-radius:8px;padding:0 5px;background:var(--warn-soft);color:var(--warn)}
+.crumb{color:var(--muted);font-size:12px;margin:10px 0 2px}
+.head{display:flex;align-items:flex-end;gap:12px;margin-bottom:10px}
+h1{font-size:18px;margin:0;font-weight:600}.sub{color:var(--muted);font-size:12px}
+.filters{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:var(--r-chip);padding:2px 9px;font:inherit;font-size:12px;cursor:pointer}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.chip b{margin-left:4px;color:var(--muted);font-weight:600}
+.search{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:4px;padding:3px 8px;font:inherit;font-size:12.5px;width:200px;margin-left:auto}
+.layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:10px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.ph .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.row{padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover{background:var(--soft)}.row.sel{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.row .l1{display:flex;align-items:center;gap:6px;font-weight:600}.row .l1 .r{margin-left:auto;font-weight:400;color:var(--muted);font-size:12px}
+.row .l2{color:var(--muted);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{font-size:11px;padding:0 6px;border-radius:3px;font-weight:600;white-space:nowrap}
+.p-ok{background:var(--ok-soft);color:var(--ok)}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-mute{background:var(--soft);color:var(--muted);border:1px solid var(--line)}.p-info{background:var(--accent-soft);color:var(--accent)}
+.sec{padding:10px 14px;border-top:1px solid var(--line)}
+.sec:first-of-type{border-top:0}
+.sec h4{margin:0 0 5px;font-size:12px;color:var(--muted);font-weight:600}
+.sec ul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.55}
+.sec p{margin:0;font-size:12.5px;line-height:1.55}
+.meta{display:flex;gap:14px;flex-wrap:wrap;padding:8px 14px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}
+.prompt{margin:0 14px 12px;border:1px solid var(--line2);border-radius:4px;background:var(--soft)}
+.prompt pre{margin:0;padding:8px 10px;font-family:var(--mono);font-size:11.5px;white-space:pre-wrap;word-break:break-word}
+.prompt .bar{display:flex;align-items:center;gap:8px;padding:5px 10px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px}
+.note{margin:0 14px 12px;padding:7px 10px;border-radius:4px;background:var(--warn-soft);border:1px solid var(--warn);font-size:12px;line-height:1.5}
+.back{display:none}
+.phone .app{grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr) 58px}
+.phone .fresh{font-size:0}.phone .host{display:none}
+.phone .rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:0}
+.phone .rail a{flex:1;border-left:0;border-top:2px solid transparent;padding:6px 2px}
+.phone .rail a.on{border-top-color:var(--accent)}.phone .rail .n{right:22%;top:3px}
+.phone main{padding:0 10px 20px}.phone .hide-p{display:none}
+.phone .layout{grid-template-columns:minmax(0,1fr)}
+.phone .search{width:100%;margin-left:0}
+.phone .layout.reading #list{display:none}.phone .layout:not(.reading) #read{display:none}
+.phone .back{display:inline-block;margin:8px 14px 0}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <b>Mock 17 · Handovers</b>
+  <span>Screen <button data-size="wide" class="on">Wide 1280</button> <button data-size="phone">Phone 390</button></span>
+  <span>Theme <button data-th="light" class="on">Light</button> <button data-th="dark">Dark</button></span>
+  <span>Pick a handover on the left to read it; Copy prompt works. Synthetic data.</span>
+</div>
+
+<div class="frame wide" id="frame">
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>SD</i>SmartDevOps</div>
+    <span class="host">pi-demo · Debian 13 · arm64</span>
+    <span class="sp"></span>
+    <span class="fresh"><span class="dot"></span>GitHub read 6 min ago</span>
+    <button class="btn">↻ Refresh</button>
+    <button class="btn ico" title="Theme">◐</button>
+  </header>
+  <nav class="rail">
+    <a><span>▦</span>Infrastructure<b class="n">4</b></a>
+    <a class="on"><span>◫</span>Projects</a>
+    <a><span>🔔</span>Alerts<b class="n bad">1</b></a>
+    <a><span>▤</span>Documents</a>
+  </nav>
+  <main>
+    <nav class="subnav"><a>Projects<em>2</em></a><a>Where to continue</a><a class="on">Handovers</a></nav>
+    <div class="crumb">pi-demo · Projects · Handovers</div>
+    <div class="head"><h1>Handovers</h1><span class="sub hide-p">what each project's last chats left, newest first</span></div>
+    <div class="filters" id="filters"></div>
+    <div class="layout" id="layout">
+      <div class="panel" id="list"></div>
+      <div class="panel" id="read">
+        <button class="btn sm back" id="back">← List</button>
+        <div class="ph"><span id="r-title"></span><span class="r" id="r-pill"></span></div>
+        <div class="meta" id="r-meta"></div>
+        <div id="r-note"></div>
+        <div class="sec"><h4>State</h4><ul id="r-state"></ul></div>
+        <div class="sec"><h4>Decisions since the last handover</h4><ul id="r-dec"></ul></div>
+        <div class="sec"><h4>Open items</h4><ul id="r-items"></ul></div>
+        <div class="sec"><h4>Next step</h4><p id="r-next"></p></div>
+        <div class="sec" style="padding-bottom:6px"><h4>Continue from scratch</h4><p class="dim" style="color:var(--muted)">Paste into a new chat in the project folder.</p></div>
+        <div class="prompt"><pre id="r-prompt"></pre><div class="bar"><button class="btn pri sm" id="copy">Copy prompt</button><span id="copied"></span><span class="sp"></span><a href="#" style="color:var(--accent)">Open on GitHub ↗</a></div></div>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+
+<script>
+const H=[
+ {p:'smartdevops',d:'6 Dec 2026',f:'handover-2026-12-06.md',latest:true,t:'End of the S5 to GUIDE-1b chats',
+  st:['Everything up to the plain-guidance unit is built, merged and running on the Pi.','352 tests pass.'],dec:['Plain guidance for every item and every mark on every page.','Build record of that unit.'],
+  it:['One app’s backup service failed with “Permission denied”; fix given, not confirmed.','Light theme not checked in a browser.'],nx:'Ask whether the backup fix worked, then pick the next unit.',
+  pr:'You are the design session of SmartDevOps. Read CLAUDE.md, docs/inception/design-session.md and the latest handover. Then report the state briefly and propose what to do next.'},
+ {p:'smartdevops',d:'3 Dec 2026',f:'handover-2026-12-03.md',t:'End of the S0 to S4 chats',
+  st:['Foundation, overview, services, databases and apps built.'],dec:['Look of the board; databases found automatically.'],it:['Old open questions in earlier briefs.'],nx:'Design the Network page.',
+  pr:'You are the design session of SmartDevOps. Read CLAUDE.md and the latest handover. Then report the state.'},
+ {p:'heatpump-app',d:'5 Dec 2026',f:'handover-2026-12-05.md',latest:true,t:'Forecast unit built',
+  st:['Forecast unit built and tested on its own branch.'],dec:['Forecast uses the 48 h weather feed.'],it:['Merge unit/forecast-2.','Deploy after merge.'],nx:'Review the branch, merge it, deploy.',
+  pr:'You are the design session of heatpump-app. Read CLAUDE.md and the latest handover. Then report the state and propose what to do next.',
+  note:'The branch unit/forecast-2 is newer than this handover and not merged. Read the branch before you continue.'},
+ {p:'dm-cockpit',d:'2 Dec 2026',f:'handover-2026-12-02.md',latest:true,t:'Reports pages deployed',
+  st:['Reports pages built and deployed.'],dec:['Weekly view uses ISO weeks.'],it:['Weekly report page not designed yet.'],nx:'Start the mock for the weekly report page.',
+  pr:'You are the design session of dm-cockpit. Read CLAUDE.md and the latest handover. Then report the state.'},
+ {p:'demo-site',d:'30 Oct 2026',f:'handover-2026-10-30.md',latest:true,t:'Finished',
+  st:['Finished; nothing planned.'],dec:['–'],it:['–'],nx:'Nothing planned.',pr:'You are the design session of demo-site. Read CLAUDE.md and the latest handover.'}
+];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let flt='all',sel=0;
+function li(arr){return arr.map(x=>'<li>'+x+'</li>').join('')}
+function drawList(){
+ const names=[...new Set(H.map(h=>h.p))];
+ $('#filters').innerHTML='<button class="chip '+(flt==='all'?'on':'')+'" data-f="all">All<b>'+H.length+'</b></button>'+names.map(n=>'<button class="chip '+(flt===n?'on':'')+'" data-f="'+n+'">'+n+'<b>'+H.filter(h=>h.p===n).length+'</b></button>').join('')+'<input class="search" placeholder="Search handovers">';
+ $$('#filters .chip').forEach(c=>c.onclick=()=>{flt=c.dataset.f;drawList();});
+ const items=H.map((h,i)=>({h,i})).filter(x=>flt==='all'||x.h.p===flt);
+ $('#list').innerHTML='<div class="ph">'+items.length+' handovers<span class="r">newest first</span></div>'+items.map(({h,i})=>'<div class="row '+(i===sel?'sel':'')+'" data-i="'+i+'"><div class="l1">'+h.p+(h.latest?' <span class="pill p-info">latest</span>':'')+'<span class="r">'+h.d+'</span></div><div class="l2">'+h.t+'</div></div>').join('');
+ $$('#list .row').forEach(r=>r.onclick=()=>{sel=+r.dataset.i;drawList();drawRead();$('#layout').classList.add('reading');});
+}
+function drawRead(){const h=H[sel];
+ $('#r-title').textContent=h.p+' · '+h.d;$('#r-pill').innerHTML=h.latest?'<span class="pill p-info">latest</span>':'<span class="pill p-mute">older</span>';
+ $('#r-meta').innerHTML='<span>File <span style="font-family:var(--mono)">docs/handover/'+h.f+'</span></span><span>'+h.t+'</span>';
+ $('#r-note').innerHTML=h.note?'<div class="note" style="margin-top:10px"><b>Is it serious? Look soon.</b> '+h.note+'</div>':'';
+ $('#r-state').innerHTML=li(h.st);$('#r-dec').innerHTML=li(h.dec);$('#r-items').innerHTML=li(h.it);$('#r-next').textContent=h.nx;$('#r-prompt').textContent=h.pr;$('#copied').textContent='';}
+$('#copy').onclick=()=>{const t=$('#r-prompt').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>{}).finally(()=>{$('#copied').textContent='Copied ✓';});};
+$('#back').onclick=()=>$('#layout').classList.remove('reading');
+$$('[data-size]').forEach(b=>b.onclick=()=>{$('#frame').className='frame '+b.dataset.size;$$('[data-size]').forEach(x=>x.classList.toggle('on',x===b));});
+$$('[data-th]').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.th==='dark'?'dark':'';$$('[data-th]').forEach(x=>x.classList.toggle('on',x===b));});
+drawList();drawRead();
+</script>
+</body>
+</html>

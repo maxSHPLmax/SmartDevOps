@@ -24,7 +24,7 @@ Index of proposed and open work. The decision log and the briefs win.
 | GUIDE-1b plain guidance (mock 14, D121 to D128) | Built (D129), deployed 6 Dec 2026, owner confirmed it works |
 | NAV-1 menu in four groups (mock 16, D130, D131) | Approved for build 6 Dec 2026; brief `units/nav-1.md`, build record D139 |
 | PROJ-1 Projects, Where to continue, Handovers from GitHub (mocks 15, 17, D132 to D138) | Approved for build 6 Dec 2026 (after NAV-1); brief `units/proj-1.md`, build record D140 |
-| PROJ-2 Projects from several GitHub owners, e.g. the DMCockpit organization (D141) | Proposed 6 Dec 2026; brief `units/proj-2.md`, build record D142; waits for "please implement" |
+| PROJ-2 Projects from several GitHub owners, e.g. the DMCockpit organization (D141) | Approved for build 6 Dec 2026; brief `units/proj-2.md`, build record D142 |
 | install.sh: serve entry not created on first install | Open (D22); the step now checks and reports (D28) |
 | Open questions | Q-S3-2, Q-S3b-1, Q-S3b-2, Q-S4-2, Q-UI1-1 (in their briefs) |
 | Dependency health from the apps' own records (D13) | Left out of S5; later if wanted |

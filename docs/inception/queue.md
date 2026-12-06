@@ -22,3 +22,4 @@ guide-1
 guide-1b
 nav-1
 proj-1
+proj-2

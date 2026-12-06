@@ -1,6 +1,6 @@
 # Unit PROJ-2: Projects from several GitHub owners (an account and an organization)
 
-**Status: proposed**   (becomes `approved for build` with the owner's "please implement" and its date)
+**Status: approved for build** (owner: "please implement", 6 Dec 2026; D141)
 
 Depends on: PROJ-1 (merged, deployed)
 Kind: server (reader, settings, store), front end (owner shown, notices), guidance texts, deploy settings

@@ -1,7 +1,8 @@
-"""PROJ-1 (D132 to D138): projects, "Where to continue" and handovers, read from GitHub (read-only) and cached in the store.
+"""PROJ-1/PROJ-2 (D132 to D138, D141): projects, "Where to continue" and handovers, read from GitHub (read-only) and cached in the store.
 
-One reader thread asks GitHub (see github.py: GET only, api.github.com only) about the owner's repositories every
-SDO_GITHUB_INTERVAL seconds. Per repository it reads only what D136 lists: CLAUDE.md, the files in docs/handover/,
+One reader thread asks GitHub (see github.py: GET only, api.github.com only) about the repositories of every configured
+owner (an account or an organization, each with its own token) every SDO_GITHUB_INTERVAL seconds. One owner's failure
+(bad token, rate limit, timeout) stops that owner only. A repository is keyed `owner/name`. Per repository it reads only what D136 lists: CLAUDE.md, the files in docs/handover/,
 docs/inception/queue.md, the `unit/*` branches and the open pull requests. Every text is masked before it is stored
 and masked again on its way to a page. Project states are NOT added to "Needs a look", the alerts or the agent tools
 (D137): this module is not imported by handbook.py, alerts.py or mcp.py.
@@ -17,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, quote
 
 from . import github, guide
+from .config import token_setting
 from .mask import MASK, mask_log, mask_obj
 from .store import Store, iso, utcnow
 
@@ -38,6 +40,9 @@ LOOK_SOON = ("proj-unmerged", "proj-handover-old", "proj-no-handover")
 PILLS = {"proj-unmerged": ("unmerged work", "soon"), "proj-handover-old": ("old handover", "soon"),
          "proj-no-handover": ("no handover", "soon"), "proj-quiet": ("quiet", "info"), "proj-current": ("current", "fine"),
          "unread": ("not read yet", "info")}
+EXPIRY_HEADER = "github-authentication-token-expiration"       # sent with a fine-grained token's answers (as documented)
+EXPIRY_DAYS = 14
+OWNER_TYPES = ("User", "Organization")
 SECTIONS = (("state", ("state",)), ("decisions", ("decisions", "what was decided")), ("items", ("open items", "open")),
             ("next", ("next step", "next")))
 
@@ -185,6 +190,12 @@ def state_of(p: dict, handovers: list[dict], now: datetime) -> str:
     return "proj-current"
 
 
+def _expiry(value) -> str | None:
+    """The date (YYYY-MM-DD) of the expiry header, None when it cannot be read."""
+    m = re.match(r"\s*(\d{4}-\d{2}-\d{2})(?!\d)", str(value or ""))
+    return m.group(1) if m and _day(m.group(1)) else None
+
+
 def _short_date(text: str | None) -> str | None:
     d = _day((text or "")[:10])
     return "%d %s" % (d.day, d.strftime("%b")) if d else None
@@ -193,18 +204,32 @@ def _short_date(text: str | None) -> str | None:
 # ---- the reader -----------------------------------------------------------------------------------
 
 class _Stop(Exception):
-    """The whole cycle stops: bad token, rate limit, no network."""
+    """One owner's reading stops: bad token, rate limit, no network. The other owners are read as usual (D141)."""
 
 
 class _RepoError(Exception):
     """One repository could not be read; the others go on."""
 
 
+class _Run:
+    """What one owner's reading of one cycle carries: the login, its token and the token expiry seen in the answers."""
+
+    def __init__(self, login: str, token: str, exp: str | None):
+        self.login, self.key, self.token = login, login.lower(), token
+        self.exp = exp               # "YYYY-MM-DD" from the expiry header, None when unknown
+        self.fresh = False           # an answer of this cycle carried the header
+
+
 class Reader:
-    def __init__(self, store: Store, owner: str = "", token: str = "", deny=(), interval: int = 900,
+    def __init__(self, store: Store, owners=(), tokens=None, token_names=None, deny=(), interval: int = 900,
                  opener=None, now=utcnow, tz=None):
         self.store = store
-        self.owner, self.token = owner, token
+        self.owners: list[str] = []
+        for o in owners:
+            if o and o.lower() not in (x.lower() for x in self.owners):
+                self.owners.append(o)
+        self.tokens = {k.lower(): v for k, v in (tokens or {}).items() if v}
+        self.token_names = {k.lower(): v for k, v in (token_names or {}).items()}
         self.deny = {d.lower() for d in deny}
         self.interval = max(300, int(interval))
         self.opener = opener
@@ -212,9 +237,19 @@ class Reader:
         self.tz = tz
         self.lock = threading.Lock()
 
+    def __repr__(self) -> str:                      # never the tokens
+        return "<Reader owners=%s>" % ",".join(self.owners)
+
     @property
     def configured(self) -> bool:
-        return bool(self.owner)
+        return bool(self.owners)
+
+    @property
+    def multi(self) -> bool:
+        return len(self.owners) > 1
+
+    def setting_of(self, login: str) -> str:
+        return self.token_names.get(login.lower()) or token_setting(login)
 
     # settings kept as JSON in the settings table
     def _get(self, key, default):
@@ -227,8 +262,18 @@ class Reader:
     def _put(self, key, value) -> None:
         self.store.set_setting(key, json.dumps(value))
 
-    def _call(self, path: str, etag: str | None = None, allow_missing: bool = False) -> github.Reply:
-        r = github.get(path, self.token, etag, self.opener, self.tz)
+    def _fetch(self, run: _Run, path: str, etag: str | None = None) -> github.Reply:
+        r = github.get(path, run.token, etag, self.opener, self.tz)
+        if run.token and (r.ok or r.not_modified):
+            header = r.headers.get(EXPIRY_HEADER)
+            if header is not None:
+                run.exp, run.fresh = _expiry(header), True
+            elif r.ok and not run.fresh:
+                run.exp = None
+        return r
+
+    def _call(self, run: _Run, path: str, etag: str | None = None, allow_missing: bool = False) -> github.Reply:
+        r = self._fetch(run, path, etag)
         if r.ok or r.not_modified or (r.missing and allow_missing):
             return r
         if r.status == 401 or r.rate_limited or r.error in ("timeout", "no network"):
@@ -237,82 +282,146 @@ class Reader:
 
     # ---- one cycle ----
     def read(self, force: bool = False) -> bool:
-        """One reading. Returns False when it did nothing (off, or waiting for the rate limit to reset)."""
+        """One reading of every owner. Returns False when it did nothing (off, or every owner waits for its rate limit to reset)."""
         if not self.configured:
             return False
         with self.lock:
             now = self.now()
-            old = self._get("github_status", {})
-            if old.get("reset") and now.timestamp() < old["reset"]:
+            old = self._get("github_status", {}).get("owners") or {}
+            self._forget_removed_owners()
+            owners, did = {}, False
+            for login in self.owners:
+                prev = old.get(login.lower()) or {}
+                if prev.get("reset") and now.timestamp() < prev["reset"]:      # this token waits; the others are read
+                    owners[login.lower()] = prev
+                    continue
+                did = True
+                run = _Run(login, self.tokens.get(login.lower(), ""), prev.get("expires"))
+                st = {"error": "", "reset": None, "token_rejected": False, "expires": None}
+                try:
+                    self._sync(run, self._list(run), force, now)
+                except _Stop as stop:
+                    r = stop.args[0]
+                    st["error"] = "token not accepted" if r.status == 401 else r.error
+                    st["token_rejected"] = r.status == 401
+                    st["reset"] = r.reset
+                except Exception:          # a bug must not kill the thread; the reason is generic, never the URL
+                    log.exception("projects reading failed")
+                    st["error"] = "internal error"
+                st["expires"] = run.exp if run.token else None
+                owners[login.lower()] = st
+            if not did:
                 return False
-            status = {"at": iso(now), "error": "", "reset": None, "token_rejected": False, "errors": {}}
-            try:
-                repos = self._list(status)
-                self._sync(repos, force, now, status)
-            except _Stop as stop:
-                r = stop.args[0]
-                status["error"] = "token not accepted" if r.status == 401 else r.error
-                status["token_rejected"] = r.status == 401
-                status["reset"] = r.reset
-            except Exception:          # a bug must not kill the thread; the reason is generic, never the URL
-                log.exception("projects reading failed")
-                status["error"] = "internal error"
-            self._put("github_status", status)
+            self._put("github_status", {"at": iso(now), "owners": owners})
             return True
 
-    def _list(self, status: dict) -> list[dict]:
-        path = ("/user/repos?affiliation=owner&per_page=100" if self.token
-                else "/users/%s/repos?per_page=100&type=owner" % quote(self.owner, safe=""))
+    def _forget_removed_owners(self) -> None:
+        """An owner taken out of SDO_GITHUB_OWNER leaves nothing behind: rows, cached pages, cached type."""
+        keep = [o.lower() for o in self.owners]
+        marks = ",".join("?" * len(keep))
+        with self.store.lock:
+            conn = self.store.open()
+            try:
+                for table in ("handover", "project"):
+                    conn.execute("DELETE FROM %s WHERE lower(owner) NOT IN (%s)" % (table, marks), keep)
+                conn.commit()
+            finally:
+                conn.close()
         cache = self._get("github_list", {})
+        kept = {k: v for k, v in cache.items() if k.split("|", 1)[0] in keep}
+        if kept != cache:
+            self._put("github_list", kept)
+        types = self._get("github_owner_types", {})
+        kept_types = {k: v for k, v in types.items() if k in keep}
+        if kept_types != types:
+            self._put("github_owner_types", kept_types)
+
+    def _owner_type(self, run: _Run) -> str:
+        """`User` or `Organization`, learned once with GET /users/<login> and kept in the settings table."""
+        types = self._get("github_owner_types", {})
+        if types.get(run.key) in OWNER_TYPES:
+            return types[run.key]
+        try:
+            r = self._call(run, "/users/%s" % quote(run.login, safe=""))
+        except _RepoError as exc:
+            raise _Stop(github.Reply(error=str(exc))) from exc
+        kind = r.data.get("type") if isinstance(r.data, dict) else None
+        if kind not in OWNER_TYPES:
+            raise _Stop(github.Reply(error="unknown owner type"))
+        types[run.key] = kind
+        self._put("github_owner_types", types)
+        return kind
+
+    def _list(self, run: _Run) -> list[dict]:
+        who = quote(run.login, safe="")
+        if self._owner_type(run) == "Organization":
+            path = "/orgs/%s/repos?per_page=100&type=%s" % (who, "all" if run.token else "public")
+        elif run.token:
+            path = "/user/repos?affiliation=owner&per_page=100"
+        else:
+            path = "/users/%s/repos?per_page=100&type=owner" % who
+        cache = self._get("github_list", {})
+        prefix = run.key + "|"                 # two accounts with a token would otherwise share /user/repos
         pages, out, seen = {}, [], 0
         while path and seen < MAX_PAGES:
             seen += 1
-            old = cache.get(path) or {}
+            old = cache.get(prefix + path) or {}
             try:
-                r = self._call(path, old.get("etag"))
+                r = self._call(run, path, old.get("etag"))
             except _RepoError as exc:
                 raise _Stop(github.Reply(error=str(exc))) from exc
             if r.not_modified and old:
                 page = old
             else:
-                rows = [{k: g.get(k) for k in ("name", "private", "description", "default_branch", "pushed_at", "fork", "archived")}
-                        for g in (r.data if isinstance(r.data, list) else []) if isinstance(g, dict) and NAME.match(str(g.get("name") or ""))]
+                rows = []
+                for g in (r.data if isinstance(r.data, list) else []):
+                    if not isinstance(g, dict) or not NAME.match(str(g.get("name") or "")):
+                        continue
+                    owner = g.get("owner") if isinstance(g.get("owner"), dict) else {}
+                    if str(owner.get("login") or run.login).lower() != run.key:        # a token of another account lists its own
+                        continue
+                    rows.append({k: g.get(k) for k in ("name", "private", "description", "default_branch", "pushed_at", "fork", "archived")})
                 page = {"etag": r.etag, "next": r.next_page, "repos": rows}
-            pages[path] = page
+            pages[prefix + path] = page
             out += page["repos"]
             path = page.get("next")
-        self._put("github_list", pages)
+        cache = {k: v for k, v in cache.items() if not k.startswith(prefix)}
+        cache.update(pages)
+        self._put("github_list", cache)
         return out
 
-    def _wanted(self, g: dict) -> bool:
-        return not g.get("fork") and not g.get("archived") and str(g["name"]).lower() not in self.deny
+    def _denied(self, login: str, name: str) -> bool:
+        return name.lower() in self.deny or ("%s/%s" % (login, name)).lower() in self.deny
 
-    def _sync(self, repos: list[dict], force: bool, now: datetime, status: dict) -> None:
-        wanted = [g for g in repos if self._wanted(g)]
-        names = {g["name"] for g in wanted}
+    def _wanted(self, login: str, g: dict) -> bool:
+        return not g.get("fork") and not g.get("archived") and not self._denied(login, str(g["name"]))
+
+    def _sync(self, run: _Run, repos: list[dict], force: bool, now: datetime) -> None:
+        wanted = [g for g in repos if self._wanted(run.login, g)]
+        keys = {"%s/%s" % (run.login, g["name"]) for g in wanted}
         with self.store.lock:
             conn = self.store.open()
             try:
-                have = {r["repo"]: dict(r) for r in conn.execute("SELECT * FROM project")}
-                for gone in set(have) - names:                       # left the account, forks, archived, deny-listed
+                have = {r["repo"]: dict(r) for r in conn.execute("SELECT * FROM project WHERE lower(owner) = ?", (run.key,))}
+                for gone in set(have) - keys:                        # left the owner, forks, archived, deny-listed
                     conn.execute("DELETE FROM project WHERE repo = ?", (gone,))
                     conn.execute("DELETE FROM handover WHERE repo = ?", (gone,))
                 conn.commit()
             finally:
                 conn.close()
         for g in wanted:
-            row = have.get(g["name"])
+            key = "%s/%s" % (run.login, g["name"])
+            row = have.get(key)
             due = (force or row is None or row["pushed_at"] != g.get("pushed_at") or not row["details_at"] or row["error"]
                    or (_parse(row["details_at"]) or now) <= now - timedelta(hours=DETAIL_HOURS))
             if not due:
                 continue
             try:
-                self._read_repo(g, row, now)
+                self._read_repo(run, g, key, row, now)
             except _RepoError as exc:
-                status["errors"][g["name"]] = str(exc)
-                self._save_project(g, row, error=str(exc))
+                self._save_project(run, g, key, row, error=str(exc))
 
-    def _save_project(self, g, row, error="", **kw) -> None:
+    def _save_project(self, run: _Run, g, key, row, error="", **kw) -> None:
         vals = {"private": int(bool(g.get("private"))), "description": clean(g.get("description") or "")[:300],
                 "default_branch": g.get("default_branch") or "main", "pushed_at": g.get("pushed_at"), "error": error or None}
         old = row or {}
@@ -321,23 +430,23 @@ class Reader:
         with self.store.lock:
             conn = self.store.open()
             try:
-                conn.execute("INSERT INTO project (repo, private, description, default_branch, pushed_at, what, units, open_prs, unmerged, etag, details_at, error) "
-                             "VALUES (:repo, :private, :description, :default_branch, :pushed_at, :what, :units, :open_prs, :unmerged, :etag, :details_at, :error) "
-                             "ON CONFLICT(repo) DO UPDATE SET private = excluded.private, description = excluded.description, "
+                conn.execute("INSERT INTO project (repo, owner, private, description, default_branch, pushed_at, what, units, open_prs, unmerged, etag, details_at, error) "
+                             "VALUES (:repo, :owner, :private, :description, :default_branch, :pushed_at, :what, :units, :open_prs, :unmerged, :etag, :details_at, :error) "
+                             "ON CONFLICT(repo) DO UPDATE SET owner = excluded.owner, private = excluded.private, description = excluded.description, "
                              "default_branch = excluded.default_branch, pushed_at = excluded.pushed_at, what = excluded.what, units = excluded.units, "
                              "open_prs = excluded.open_prs, unmerged = excluded.unmerged, etag = excluded.etag, details_at = excluded.details_at, "
-                             "error = excluded.error", {"repo": g["name"], **vals})
+                             "error = excluded.error", {"repo": key, "owner": run.login, **vals})
                 conn.commit()
             finally:
                 conn.close()
 
-    def _read_repo(self, g: dict, row: dict | None, now: datetime) -> None:
-        base = "/repos/%s/%s" % (quote(self.owner, safe=""), quote(g["name"], safe=""))
+    def _read_repo(self, run: _Run, g: dict, key: str, row: dict | None, now: datetime) -> None:
+        base = "/repos/%s/%s" % (quote(run.login, safe=""), quote(g["name"], safe=""))
         default = g.get("default_branch") or "main"
-        text = github.file_text(self._call(base + "/contents/CLAUDE.md", allow_missing=True))
+        text = github.file_text(self._call(run, base + "/contents/CLAUDE.md", allow_missing=True))
         what = what_it_is(text[0]) if text else None
         # handovers: the folder listing is conditional on its ETag; a file is read only when its sha is new
-        listing = self._call(base + "/contents/docs/handover", (row or {}).get("etag"), allow_missing=True)
+        listing = self._call(run, base + "/contents/docs/handover", (row or {}).get("etag"), allow_missing=True)
         etag = (row or {}).get("etag")
         files = None
         if listing.missing:
@@ -347,16 +456,16 @@ class Reader:
             files = [f for f in (listing.data if isinstance(listing.data, list) else [])
                      if isinstance(f, dict) and f.get("type") == "file" and str(f.get("name", "")).endswith(".md") and NAME.match(str(f.get("name")))]
         if files is not None:
-            self._read_handovers(base, g["name"], files)
-        queue = github.file_text(self._call(base + "/contents/docs/inception/queue.md", allow_missing=True))
-        branches = self._call(base + "/branches?per_page=100")
+            self._read_handovers(run, base, key, files)
+        queue = github.file_text(self._call(run, base + "/contents/docs/inception/queue.md", allow_missing=True))
+        branches = self._call(run, base + "/branches?per_page=100")
         unit = [b["name"] for b in (branches.data if isinstance(branches.data, list) else [])
                 if isinstance(b, dict) and str(b.get("name", "")).startswith("unit/")][:MAX_BRANCHES]
         ahead = []
         for b in unit:
             if not re.fullmatch(r"[A-Za-z0-9._/-]{1,100}", b):
                 continue
-            r = github.get("%s/compare/%s...%s?per_page=1" % (base, quote(default, safe=""), quote(b, safe="/")), self.token, None, self.opener, self.tz)
+            r = self._fetch(run, "%s/compare/%s...%s?per_page=1" % (base, quote(default, safe=""), quote(b, safe="/")))
             if r.rate_limited or r.status == 401 or r.error in ("timeout", "no network"):
                 raise _Stop(r)
             # an answer too large for the read limit means a big difference: the branch is ahead
@@ -364,12 +473,12 @@ class Reader:
                 ahead.append(b)
             elif not r.ok:
                 raise _RepoError(r.error or "HTTP %d" % r.status)
-        pulls = self._call(base + "/pulls?state=open&per_page=100")
-        self._save_project(g, row, what=what, units=count_units(queue[0]) if queue else None,
+        pulls = self._call(run, base + "/pulls?state=open&per_page=100")
+        self._save_project(run, g, key, row, what=what, units=count_units(queue[0]) if queue else None,
                            open_prs=len(pulls.data) if isinstance(pulls.data, list) else 0,
                            unmerged=json.dumps(ahead), etag=etag, details_at=iso(now))
 
-    def _read_handovers(self, base: str, repo: str, files: list[dict]) -> None:
+    def _read_handovers(self, run: _Run, base: str, repo: str, files: list[dict]) -> None:
         def key(f):
             m = HANDOVER_NAME.match(f["name"])
             return (1, m.group(1), f["name"]) if m else (0, "", f["name"])
@@ -384,26 +493,26 @@ class Reader:
         for f in chosen:
             if have.get(f["name"]) == f.get("sha") and f.get("sha"):
                 continue
-            text = github.file_text(self._call(base + "/contents/docs/handover/" + quote(f["name"], safe=""), allow_missing=True))
+            text = github.file_text(self._call(run, base + "/contents/docs/handover/" + quote(f["name"], safe=""), allow_missing=True))
             if text is None:
                 continue
             commit_date = None
             if not HANDOVER_NAME.match(f["name"]):
-                c = self._call(base + "/commits?per_page=1&path=" + quote("docs/handover/" + f["name"], safe=""), allow_missing=True)
+                c = self._call(run, base + "/commits?per_page=1&path=" + quote("docs/handover/" + f["name"], safe=""), allow_missing=True)
                 try:
                     commit_date = str(c.data[0]["commit"]["committer"]["date"])[:10]
                 except (TypeError, KeyError, IndexError):
                     commit_date = None
-            rows.append((repo, f["name"], f.get("sha") or text[1], parse_handover(f["name"], text[0], commit_date)))
+            rows.append((f["name"], f.get("sha") or text[1], parse_handover(f["name"], text[0], commit_date)))
         keep = {f["name"] for f in chosen}
         with self.store.lock:
             conn = self.store.open()
             try:
-                for repo_, file, sha, p in rows:
-                    conn.execute("INSERT INTO handover (repo, file, date, title, sha, sections, prompt, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-                                 "ON CONFLICT(repo, file) DO UPDATE SET date = excluded.date, title = excluded.title, sha = excluded.sha, "
+                for file, sha, p in rows:
+                    conn.execute("INSERT INTO handover (repo, owner, file, date, title, sha, sections, prompt, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                                 "ON CONFLICT(repo, file) DO UPDATE SET owner = excluded.owner, date = excluded.date, title = excluded.title, sha = excluded.sha, "
                                  "sections = excluded.sections, prompt = excluded.prompt, body = excluded.body",
-                                 (repo_, file, p["date"], p["title"], sha, json.dumps(p["sections"]), p["prompt"], p["body"]))
+                                 (repo, run.login, file, p["date"], p["title"], sha, json.dumps(p["sections"]), p["prompt"], p["body"]))
                 for (file,) in conn.execute("SELECT file FROM handover WHERE repo = ?", (repo,)).fetchall():
                     if file not in keep:
                         conn.execute("DELETE FROM handover WHERE repo = ? AND file = ?", (repo, file))
@@ -447,45 +556,64 @@ class Reader:
             conn = self.store.open()
             try:
                 projects = [dict(r) for r in conn.execute("SELECT * FROM project ORDER BY repo")]
-                handovers = [dict(r) for r in conn.execute("SELECT repo, file, date, title, sha, sections, prompt FROM handover")]
+                handovers = [dict(r) for r in conn.execute("SELECT repo, owner, file, date, title, sha, sections, prompt FROM handover")]
             finally:
                 conn.close()
         return projects, handovers
 
-    def _notice(self, status: dict) -> dict | None:
-        if status.get("reset"):
-            return {"kind": "proj-rate-limit", "text": "GitHub rate limit, resets %s" % github.reset_text(status["reset"], self.tz),
-                    "subject": {"reset": github.reset_text(status["reset"], self.tz)}}
-        if status.get("token_rejected"):
-            return {"kind": "proj-token-rejected", "text": "GitHub does not accept the token", "subject": {}}
-        if status.get("error"):
-            return {"kind": "proj-github-error", "text": "GitHub: %s" % status["error"], "subject": {"reason": status["error"]}}
-        return None
-
-    def _url(self, repo: str, default: str, file: str) -> str:
-        return "https://github.com/%s/%s/blob/%s/docs/handover/%s" % (quote(self.owner, safe=""), quote(repo, safe=""),
-                                                                        quote(default or "main", safe="/"), quote(file, safe=""))
+    def _notices(self, status: dict, now: datetime) -> list[dict]:
+        """One notice per owner with a problem (rate limit, token not accepted, GitHub error), then a quiet one for a token
+        that expires within 14 days (D141). `level` is `warn` or `quiet`; only the problems carry a guide."""
+        out = []
+        for login in self.owners:
+            st = (status.get("owners") or {}).get(login.lower())
+            if not st:
+                continue
+            setting = self.setting_of(login)
+            subject = {"owner": login, "setting": setting}
+            if st.get("reset"):
+                at = github.reset_text(st["reset"], self.tz)
+                text = "GitHub rate limit%s, resets %s" % (" for %s" % login if self.multi else "", at)
+                out.append({"kind": "proj-rate-limit", "level": "warn", "text": text, "owner": login, "setting": setting, "subject": {**subject, "reset": at}})
+            elif st.get("token_rejected"):
+                text = "GitHub does not accept the token" + (" of %s (%s)" % (login, setting) if self.multi else "")
+                out.append({"kind": "proj-token-rejected", "level": "warn", "text": text, "owner": login, "setting": setting, "subject": subject})
+            elif st.get("error"):
+                text = "GitHub: %s" % st["error"] + (" (%s)" % login if self.multi else "")
+                out.append({"kind": "proj-github-error", "level": "warn", "text": text, "owner": login, "setting": setting,
+                            "subject": {"owner": login, "reason": st["error"]}})
+            exp = _day(st.get("expires") or "")
+            if exp is not None and not st.get("token_rejected") and (exp.date() - now.date()).days <= EXPIRY_DAYS:
+                out.append({"kind": "token-expires", "level": "quiet", "owner": login, "setting": setting, "expires": st["expires"],
+                            "text": "Token of %s expires %s (%s)" % (login, "%d %s %d" % (exp.day, exp.strftime("%b"), exp.year), setting)})
+        return out
 
     def _handover_row(self, h: dict, default: str, latest: bool) -> dict:
-        return {"repo": h["repo"], "file": h["file"], "date": h["date"], "title": h["title"], "latest": latest,
-                "sections": json.loads(h["sections"] or "{}"), "prompt": h["prompt"] or "",
-                "url": self._url(h["repo"], default, h["file"])}
+        owner, name = h["repo"].split("/", 1)
+        return {"repo": h["repo"], "owner": owner, "name": name, "file": h["file"], "date": h["date"], "title": h["title"],
+                "latest": latest, "sections": json.loads(h["sections"] or "{}"), "prompt": h["prompt"] or "",
+                "url": "https://github.com/%s/%s/blob/%s/docs/handover/%s" % (quote(owner, safe=""), quote(name, safe=""),
+                                                                              quote(default or "main", safe="/"), quote(h["file"], safe=""))}
 
     def projects_view(self) -> dict:
         now = self.now()
         status = self._get("github_status", {})
-        base = {"off": not self.configured, "owner_set": self.configured, "has_access": bool(self.token), "notice": None,
-                "taken_at": status.get("at"), "page_marks": [], "projects": [],
+        base = {"off": not self.configured, "owner_set": self.configured, "owners": list(self.owners), "multi": self.multi,
+                "has_access": any(o.lower() in self.tokens for o in self.owners),
+                "tokens": {"set": sum(1 for o in self.owners if o.lower() in self.tokens), "of": len(self.owners)},
+                "notice": None, "notices": [], "taken_at": status.get("at"), "page_marks": [], "projects": [],
                 "counts": {"projects": 0, "current": 0, "look_soon": 0, "branches": 0, "hidden": 0}}
         if not self.configured:
             base["notice"] = {"text": "Projects off: no GitHub owner set"}
             return base
         at = _parse(status.get("at"))
         base["age_s"] = int((now - at).total_seconds()) if at else None
-        n = self._notice(status)
-        if n:
-            base["notice"] = {"text": n["text"]}
-            base["page_marks"].append(_mark(n["kind"], n["text"], n["subject"]))
+        notices = self._notices(status, now)
+        base["notices"] = [{k: n[k] for k in ("kind", "level", "text", "owner", "setting")} for n in notices]
+        problems = [n for n in notices if n["level"] == "warn"]
+        if problems:
+            base["notice"] = {"text": problems[0]["text"]}      # the first problem, for a page that still wants one
+        base["page_marks"] = [_mark(n["kind"], n["text"], n["subject"]) for n in problems]
         projects, handovers = self._rows()
         by_repo: dict[str, list[dict]] = {}
         for h in handovers:
@@ -498,7 +626,9 @@ class Reader:
             read = bool(p["details_at"])
             state = state_of({**p, "unmerged": unmerged}, hs, now) if read else "unread"
             pushed = _parse(p["pushed_at"])
-            subject = {"repo": p["repo"], "default": p["default_branch"], "branches": unmerged,
+            owner, name = p["repo"].split("/", 1)
+            shown = p["repo"] if self.multi else name           # the guides say `owner/name` only when there is more than one owner
+            subject = {"repo": shown, "default": p["default_branch"], "branches": unmerged,
                        "handover": _short_date(latest["date"]) if latest else None, "pushed": _short_date(p["pushed_at"]),
                        "days": ((now - pushed).days if state == "proj-quiet" else
                                 max(0, (pushed - _day(latest["date"])).days) if latest and pushed and _day(latest["date"]) else None)}
@@ -509,17 +639,20 @@ class Reader:
             if state in STATES:
                 marks.append(_mark(state, label, subject))
             if p["error"]:
-                marks.append(_mark("proj-github-error", "read failed: %s" % p["error"], {"repo": p["repo"], "reason": p["error"]}))
-            row = {"repo": p["repo"], "private": bool(p["private"]), "description": p["description"], "default_branch": p["default_branch"],
-                   "pushed_at": p["pushed_at"], "what": p["what"], "units": p["units"], "open_prs": p["open_prs"], "unmerged": unmerged,
-                   "state": state, "pill": {"label": label, "level": level}, "marks": marks, "error": p["error"],
-                   "handovers": len(hs), "latest": self._handover_row(latest, p["default_branch"], True) if latest else None,
-                   "github": "https://github.com/%s/%s" % (quote(self.owner, safe=""), quote(p["repo"], safe=""))}
-            rows.append(row)
+                marks.append(_mark("proj-github-error", "read failed: %s" % p["error"], {"repo": shown, "reason": p["error"]}))
+            rows.append({"repo": p["repo"], "owner": owner, "name": name, "private": bool(p["private"]),
+                         "description": p["description"], "default_branch": p["default_branch"],
+                         "pushed_at": p["pushed_at"], "what": p["what"], "units": p["units"], "open_prs": p["open_prs"], "unmerged": unmerged,
+                         "state": state, "pill": {"label": label, "level": level}, "marks": marks, "error": p["error"],
+                         "handovers": len(hs), "latest": self._handover_row(latest, p["default_branch"], True) if latest else None,
+                         "github": "https://github.com/%s/%s" % (quote(owner, safe=""), quote(name, safe=""))})
         rows.sort(key=lambda r: r["pushed_at"] or "", reverse=True)
-        cache = self._get("github_list", {})
-        hidden = sum(1 for page in cache.values() for g in page.get("repos", [])
-                     if str(g["name"]).lower() in self.deny and not g.get("fork") and not g.get("archived"))
+        owner_keys = {o.lower() for o in self.owners}
+        hidden = 0
+        for ck, page in self._get("github_list", {}).items():
+            login = ck.split("|", 1)[0]
+            if login in owner_keys:
+                hidden += sum(1 for g in page.get("repos", []) if self._denied(login, str(g["name"])) and not g.get("fork") and not g.get("archived"))
         base["projects"] = rows
         base["counts"] = {"projects": len(rows), "current": sum(1 for r in rows if r["state"] == "proj-current"),
                           "look_soon": sum(1 for r in rows if r["state"] in LOOK_SOON), "hidden": hidden,
@@ -529,28 +662,27 @@ class Reader:
     def handovers_view(self, query: str = "") -> dict:
         """Every handover of every project, newest first. `query` is the Handovers page's search over the masked text."""
         view = self.projects_view()
-        out = {k: view.get(k) for k in ("off", "notice", "taken_at", "age_s", "page_marks")}
+        out = {k: view.get(k) for k in ("off", "notice", "notices", "owners", "multi", "taken_at", "age_s", "page_marks")}
         out["handovers"], out["projects"] = [], []
         if view["off"]:
             return out
         params = parse_qs(query or "")
         q = (params.get("q") or [""])[0].strip().lower()[:100]
         want = {"repo": (params.get("repo") or [""])[0], "file": (params.get("file") or [""])[0]}
-        now = self.now()
         with self.store.lock:
             conn = self.store.open()
             try:
-                rows = [dict(r) for r in conn.execute("SELECT repo, file, date, title, sha, sections, prompt, body FROM handover")]
+                rows = [dict(r) for r in conn.execute("SELECT repo, owner, file, date, title, sha, sections, prompt, body FROM handover")]
             finally:
                 conn.close()
         meta = {p["repo"]: p for p in view["projects"]}
         latest = {r: (newest([h for h in rows if h["repo"] == r]) or {}).get("file") for r in meta}
-        out["projects"] = sorted(meta)
+        out["projects"] = [{"repo": k, "owner": p["owner"], "name": p["name"]} for k, p in sorted(meta.items())]
         for h in sorted(rows, key=lambda h: (h["date"] or "", h["file"]), reverse=True):
             p = meta.get(h["repo"])
             if p is None:
                 continue
-            if q and q not in (h["body"] or "").lower() and q not in h["repo"].lower():
+            if q and q not in (h["body"] or "").lower() and q not in h["repo"].lower():        # the key holds the owner too
                 continue
             row = self._handover_row(h, p["default_branch"], latest.get(h["repo"]) == h["file"])
             if row["latest"] and p["state"] == "proj-unmerged":

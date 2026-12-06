@@ -10,7 +10,7 @@ import { ago, fresh, localTime } from './util.js';
 let view = null;
 let data = null;            // /api/projects
 let hdata = null;           // /api/handovers
-let selected = null;        // project name
+let selected = null;        // project key, `owner/name`
 let query = '';
 let hfilter = 'all';
 let hquery = '';
@@ -26,6 +26,11 @@ const VERDICT = { now: 'v-now', soon: 'v-soon', fine: 'v-fine', info: 'v-info' }
 function day(text, withYear = false) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(text || '');
   return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}${withYear ? ` ${m[1]}` : ''}` : '–';
+}
+
+// With more than one owner the pages show it in small text before the name (`DMCockpit / dmcp`); with one they look as before.
+function who(x, multi) {
+  return multi ? [h('span', { class: 'own', text: `${x.owner} / ` }), x.name] : [x.name];
 }
 
 function ext(href, text) {
@@ -47,12 +52,17 @@ function stamp(d) {
 
 function offCard(d) {
   return h('div', { class: 'card empty' }, h('h2', { text: d.notice ? d.notice.text : 'Projects off' }),
-    h('p', { class: 'muted', text: 'Put SDO_GITHUB_OWNER (your GitHub account name) in /etc/smartdevops/smartdevops.env on the Pi, add a read-only SDO_GITHUB_TOKEN for private repositories, and restart the board. The README has the steps.' }));
+    h('p', { class: 'muted', text: 'Put SDO_GITHUB_OWNER (your GitHub account name; several accounts or organizations separated by commas) in /etc/smartdevops/smartdevops.env on the Pi, add a read-only token for private repositories (SDO_GITHUB_TOKEN for the first owner, SDO_GITHUB_TOKEN_<LOGIN> for any owner), and restart the board. The README has the steps.' }));
 }
 
+// One banner per owner with a problem (D141), then a quiet one for a token that expires soon.
 function notice(d) {
-  return d.notice ? h('div', { class: 'banner warn' }, h('b', { text: d.notice.text }),
-    h('span', { text: d.projects && d.projects.length ? ' The list below is what the board read before.' : '' })) : null;
+  const list = d.notices && d.notices.length ? d.notices : (d.notice && !d.off ? [{ ...d.notice, level: 'warn' }] : []);
+  if (!list.length) return null;
+  const stored = d.projects && d.projects.length ? ' The list below is what the board read before.' : '';
+  return h('div', { class: 'notices' }, list.map((n) => (n.level === 'quiet'
+    ? h('div', { class: 'banner quiet' }, h('span', { text: n.text }))
+    : h('div', { class: 'banner warn' }, h('b', { text: n.text }), h('span', { text: stored })))));
 }
 
 function copyText(text, done) {
@@ -97,7 +107,7 @@ const statePill = (p) => h('span', { class: `pill ${PILL[p.pill.level] || 'p-mut
 const openWork = (p) => (p.unmerged.length ? `${p.unmerged.length} unit ${p.unmerged.length === 1 ? 'branch' : 'branches'}` : '0 branches');
 
 const COLUMNS = [
-  { key: 'name', label: 'Project', width: 160, always: true, cell: (p) => h('b', { text: p.repo }) },
+  { key: 'name', label: 'Project', width: 180, always: true, cell: (p) => h('b', {}, who(p, data && data.multi)) },
   { key: 'vis', label: 'Repo', width: 82, cell: tag },
   { key: 'push', label: 'Last push', width: 85, cell: (p) => day(p.pushed_at) },
   { key: 'handover', label: 'Handover', width: 100, cell: (p) => (p.latest ? day(p.latest.date) : h('span', { class: 'dim', text: 'no handover' })) },
@@ -106,12 +116,12 @@ const COLUMNS = [
 ];
 
 function matchesProject(p) {
-  return !query || p.repo.toLowerCase().includes(query) || (p.description || '').toLowerCase().includes(query);
+  return !query || p.repo.toLowerCase().includes(query) || (p.description || '').toLowerCase().includes(query);   // the key holds the owner
 }
 
 function cards(list) {
   return h('div', { class: 'cards-s' }, list.map((p) => h('div', { class: `mrow ${p.repo === selected ? 'sel' : ''}`, 'data-act': 'select', 'data-key': p.repo },
-    h('div', { class: 'l1' }, p.repo, h('span', { class: 'r' }, statePill(p))),
+    h('div', { class: 'l1' }, who(p, data.multi), h('span', { class: 'r' }, statePill(p))),
     h('div', { class: 'l2', text: `${p.private ? 'private' : 'public'} · pushed ${day(p.pushed_at)}${p.latest ? ` · handover ${day(p.latest.date)}` : ''}` }))));
 }
 
@@ -123,7 +133,7 @@ function detail(p) {
   const s = latest ? latest.sections : {};
   const open = p.unmerged.length ? `${openWork(p)} built, not merged: ${p.unmerged.join(', ')}` : 'no unit branches';
   return h('aside', { class: 'panel detail pdetail' },
-    h('div', { class: 'ph' }, h('h3', { text: p.repo }), h('span', { class: 'r' }, statePill(p))),
+    h('div', { class: 'ph' }, h('h3', {}, who(p, data.multi)), h('span', { class: 'r' }, statePill(p))),
     h('dl', { class: 'kv' },
       kv('What it is', p.what || p.description),
       kv('Branch', h('span', { class: 'mono', text: `${p.default_branch} · pushed ${day(p.pushed_at)}` })),
@@ -158,11 +168,12 @@ function drawProjects() {
   const cur = data.projects.find((p) => p.repo === selected);
   view.append(...[
     h('section', { class: 'kpis' },
-      kpi('Projects', c.projects, c.hidden ? `${c.projects} shown, ${c.hidden} hidden by you` : 'your GitHub repositories'),
+      kpi('Projects', c.projects, c.hidden ? `${c.projects} shown, ${c.hidden} hidden by you` : (data.multi ? `${data.owners.length} owners on GitHub` : 'your GitHub repositories')),
       kpi('Handover is current', c.current, 'newer than its last push'),
       kpi('Need a look', c.look_soon, 'old handover or unmerged work', c.look_soon ? 'warn' : ''),
       kpi('Open unit branches', c.branches, 'built, not yet merged'),
-      kpi('Access', 'read-only ✓', data.has_access ? 'token: set · never shown' : 'no token: public repositories only')),
+      kpi('Access', 'read-only ✓', data.multi ? `${data.tokens.set} of ${data.tokens.of} tokens set · never shown`
+        : data.has_access ? 'token: set · never shown' : 'no token: public repositories only')),
     notice(data),
     h('div', { class: 'tabbody' },
       h('div', { class: 'tbar' }, h('span', { text: 'Read from GitHub every 15 min · shows what is pushed, not what is only on a PC' }), h('span', { class: 'spacer' }),
@@ -206,7 +217,7 @@ function drawContinue() {
       h('div', { class: 'resume' }, data.projects.length ? data.projects.map((p) => {
         const next = p.latest && p.latest.sections.next && p.latest.sections.next.length ? p.latest.sections.next.join(' ') : null;
         return h('div', { class: 'it' },
-          h('a', { class: 'nm', href: '#/projects', 'data-act': 'open', 'data-key': p.repo }, h('b', { text: p.repo })),
+          h('a', { class: 'nm', href: '#/projects', 'data-act': 'open', 'data-key': p.repo }, h('b', {}, who(p, data.multi))),
           next ? h('span', { text: next }) : h('span', { class: 'dim', text: p.latest ? 'The latest handover has no next step.' : 'no handover found. Write one at the end of the next chat.' }),
           h('span', { class: 'r', text: p.latest ? `handover ${day(p.latest.date)}` : '–' }));
       }) : h('p', { class: 'note', text: 'No project read yet.' }))),
@@ -216,6 +227,12 @@ function drawContinue() {
 // ---- Handovers ------------------------------------------------------------------------------
 
 const hkey = (x) => `${x.repo}|${x.file}`;
+
+// A project's name in the filter: `owner/name` only when two owners have a project of that name.
+function filterLabel(pr) {
+  const clash = hdata.projects.filter((q) => q.name === pr.name).length > 1;
+  return clash ? `${pr.owner}/${pr.name}` : pr.name;
+}
 
 function handoverList() {
   const all = hdata.handovers;
@@ -228,7 +245,7 @@ function readPane(x) {
   const full = bodies.get(hkey(x));
   return h('div', { class: 'panel hread' },
     h('button', { class: 'btn sm back', type: 'button', 'data-act': 'hback' }, '← List'),
-    h('div', { class: 'ph' }, h('span', { text: `${x.repo} · ${day(x.date, true)}` }),
+    h('div', { class: 'ph' }, h('span', {}, who(x, hdata.multi), ` · ${day(x.date, true)}`),
       h('span', { class: 'r' }, h('span', { class: `pill ${x.latest ? 'p-info' : 'p-mute'}`, text: x.latest ? 'latest' : 'older' }))),
     h('div', { class: 'meta' }, h('span', {}, 'File ', h('span', { class: 'mono', text: `docs/handover/${x.file}` })), x.title ? h('span', { text: x.title }) : null),
     x.note ? h('div', { class: 'hnote' }, h('b', { text: 'Is it serious? Look soon. ' }), x.note) : null,
@@ -254,17 +271,17 @@ function drawHandovers() {
   if (!hsel || !hdata.handovers.some((x) => hkey(x) === hsel)) hsel = list[0] ? hkey(list[0]) : null;
   const cur = hdata.handovers.find((x) => hkey(x) === hsel);
   const names = hdata.projects;
-  const count = (n) => hdata.handovers.filter((x) => x.repo === n).length;
+  const count = (k) => hdata.handovers.filter((x) => x.repo === k).length;
   view.append(...[
     notice(hdata),
     h('div', { class: 'hfilters' },
-      viewButtons([{ key: 'all', label: 'All', count: hdata.handovers.length }, ...names.map((n) => ({ key: n, label: n, count: count(n) }))], hfilter),
+      viewButtons([{ key: 'all', label: 'All', count: hdata.handovers.length }, ...names.map((n) => ({ key: n.repo, label: filterLabel(n), count: count(n.repo) }))], hfilter),
       h('input', { class: 'search', id: 'hv-q', placeholder: 'Search handovers', 'aria-label': 'Search handovers', value: hquery })),
     pageMarks(hdata),
     h('div', { class: `hsplit ${reading ? 'reading' : ''}` },
       h('div', { class: 'panel hlist' }, h('div', { class: 'ph' }, h('span', { text: `${list.length} handover${list.length === 1 ? '' : 's'}` }), h('span', { class: 'r', text: 'newest first' })),
         list.length ? list.map((x) => h('div', { class: `hrow ${hkey(x) === hsel ? 'sel' : ''}`, 'data-act': 'hselect', 'data-key': hkey(x), role: 'button', tabindex: '0' },
-          h('div', { class: 'l1' }, x.repo, x.latest ? h('span', { class: 'pill p-info', text: 'latest' }) : null, h('span', { class: 'r', text: day(x.date, true) })),
+          h('div', { class: 'l1' }, who(x, hdata.multi), x.latest ? h('span', { class: 'pill p-info', text: 'latest' }) : null, h('span', { class: 'r', text: day(x.date, true) })),
           h('div', { class: 'l2', text: x.title || x.file })))
           : h('p', { class: 'note pad', text: hquery ? 'No handover matches the search.' : 'No handover read yet.' })),
       readPane(cur)),

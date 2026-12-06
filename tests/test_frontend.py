@@ -70,6 +70,16 @@ class FrontEndTests(unittest.TestCase):
         self.assertIn("rel: 'noopener noreferrer'", text)           # links to GitHub open in a new tab safely
         self.assertNotIn("fetch(", text)                            # only api.js talks to the server; nothing calls GitHub from the page
 
+    def test_projects_pages_show_the_owner_only_with_several_owners(self):
+        """PROJ-2 (D141): `owner / name` in small text when the answer says `multi`; one banner per notice, quiet ones apart."""
+        text = (WEB / "projects.js").read_text(encoding="utf-8")
+        self.assertIn("multi ? [h('span', { class: 'own'", text)
+        self.assertIn("d.notices", text)
+        self.assertIn("banner quiet", text)
+        self.assertNotIn("onclick", text)
+        css = (WEB / "app.css").read_text(encoding="utf-8")
+        self.assertIn(".own{", css)
+
     def test_shell_has_no_old_menu(self):
         html = (WEB / "index.html").read_text(encoding="utf-8")
         for old in ("hide-s", "only-s", "#/more", "logs-badge"):

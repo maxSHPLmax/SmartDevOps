@@ -53,7 +53,8 @@ SUBJECTS = {
     "proj-handover-old": {"repo": "demo-app", "handover": "1 Dec", "pushed": "6 Dec", "days": 5},
     "proj-no-handover": {"repo": "demo-app"}, "proj-quiet": {"repo": "demo-app", "pushed": "30 Oct", "days": 37},
     "proj-current": {"repo": "demo-app", "handover": "6 Dec", "pushed": "6 Dec", "default": "main"},
-    "proj-github-error": {"repo": "demo-app", "reason": "timeout"}, "proj-rate-limit": {"reset": "14:20"}, "proj-token-rejected": {},
+    "proj-github-error": {"repo": "demo-app", "reason": "timeout"}, "proj-rate-limit": {"reset": "14:20", "owner": "demo-org", "setting": "SDO_GITHUB_TOKEN_DEMO_ORG"},
+    "proj-token-rejected": {"owner": "demo-org", "setting": "SDO_GITHUB_TOKEN_DEMO_ORG"},
 }
 
 
@@ -140,6 +141,14 @@ class ProjectGuideTests(unittest.TestCase):
         self.assertEqual(lv("proj-token-rejected"), "soon")
         self.assertIn("14:20", guide.guide_for("proj-rate-limit", SUBJECTS["proj-rate-limit"])["seen"])
         self.assertIn("HTTP 401", guide.guide_for("proj-token-rejected", {})["seen"])
+        # PROJ-2 (D141): with several owners the guides name the owner and the setting to renew; without an owner the PROJ-1 words stay
+        for kind in ("proj-token-rejected", "proj-rate-limit"):
+            blob = json.dumps(guide.guide_for(kind, SUBJECTS[kind], "projects"))
+            self.assertIn("demo-org", blob, kind)
+            self.assertIn("SDO_GITHUB_TOKEN_DEMO_ORG", blob, kind)
+        self.assertIn("SDO_GITHUB_TOKEN ", json.dumps(guide.guide_for("proj-token-rejected", {}, "projects")) + " ")
+        g = guide.guide_for("proj-github-error", {"owner": "demo-org", "reason": "HTTP 404"}, "projects")
+        self.assertIn("the repositories of demo-org", g["seen"])
         self.assertIn("timeout", guide.guide_for("proj-github-error", SUBJECTS["proj-github-error"])["seen"])
 
 

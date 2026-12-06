@@ -56,7 +56,7 @@ class FakeGitHub:
         if route["error"] is not None:
             raise route["error"]
         if route["etag"] and req.get_header("If-none-match") == route["etag"]:
-            raise urllib.error.HTTPError(req.full_url, 304, "Not Modified", {"ETag": route["etag"]}, io.BytesIO(b""))
+            raise urllib.error.HTTPError(req.full_url, 304, "Not Modified", {**route["headers"], "ETag": route["etag"]}, io.BytesIO(b""))
         hdr = dict(route["headers"])
         if route["etag"]:
             hdr["ETag"] = route["etag"]

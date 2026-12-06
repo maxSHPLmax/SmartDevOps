@@ -4,7 +4,7 @@ A read-only web board of the backend on the owner's Raspberry Pi: databases, ser
 
 ## Status
 
-Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP), ALERT-1 (Telegram alerts), GUIDE-1 (what to do for each item that needs a look) and GUIDE-1b (plain guidance for every mark on every page). PROJ-1 adds the Projects group (your GitHub repositories, where to continue, handovers). NAV-1 groups the menu: Infrastructure, Projects (shown once its pages exist), Alerts and Documents in the rail (bottom bar on a phone), the pages of the open group as tabs under the header, with counts from "Needs a look" and open problems. Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
+Construction. Built: S0 foundation (store, sign-in, shell, install), S1 overview (health of the Pi), S2 services (systemd services, restarts, memory, ports, timers), UI-1 (DMCockpit look), S3 databases (SQLite files: size, growth, schema, integrity, backups), S3b (databases found automatically), S4 (Apps and Host pages: version, deploys, health, host services) S5 (Network page: entry points, connections, outside services) S6 (Logs page: errors and warnings from the journal), AG-1 (infrastructure handbook), AG-2 (read-only agent access over MCP), ALERT-1 (Telegram alerts), GUIDE-1 (what to do for each item that needs a look) and GUIDE-1b (plain guidance for every mark on every page). PROJ-1 adds the Projects group (your GitHub repositories, where to continue, handovers) and PROJ-2 reads it from several GitHub owners (an account and organizations). NAV-1 groups the menu: Infrastructure, Projects (shown once its pages exist), Alerts and Documents in the rail (bottom bar on a phone), the pages of the open group as tabs under the header, with counts from "Needs a look" and open problems. Decisions in `docs/inception/decisions.md`, plans in `docs/inception/`.
 
 ## Tests
 
@@ -143,29 +143,31 @@ GUIDE-1b makes the guidance plain and puts it everywhere:
 - On Services, Host, Databases, Apps, Network and Logs, the detail pane of a marked row explains the mark the same way. Marks of rows without a detail pane (timers, deploys, copies) and of the page itself (a failed reading, a settings line not understood, the line limit) are listed in a card that opens like "Needs a look".
 - Log messages are explained from a fixed table of common ones (connection refused, timed out, permission denied, no space, address in use, name resolution, certificate, database locked, out of memory, under-voltage, Python traceback, systemd failure lines); other messages get a general text.
 
-### Projects (PROJ-1)
+### Projects (PROJ-1, PROJ-2)
 
 The Projects group (Projects, Where to continue, Handovers) shows your GitHub repositories as projects: what each is, its newest handover (`docs/handover/`), unmerged `unit/*` branches, and a **Copy prompt** button with the prompt that ends the last chat. The board reads GitHub itself every 15 minutes and keeps what it read in its own store. **GET only, `api.github.com` only, nothing is ever written to GitHub**; it shows what is pushed, not what exists only on your PC. It reads only `CLAUDE.md`, the files in `docs/handover/`, `docs/inception/queue.md`, the branch list and the open pull requests. All text is masked before it is stored or shown. Project states are not part of "Needs a look", the alerts or the agent tools.
+
+**Several owners (PROJ-2).** `SDO_GITHUB_OWNER` takes a comma-separated list of GitHub accounts and organizations, for example `maxSHPLmax,DMCockpit`. A fine-grained token has exactly one resource owner, so each owner has its own token: `SDO_GITHUB_TOKEN` belongs to the **first** owner in the list (a PROJ-1 setup keeps working unchanged) and `SDO_GITHUB_TOKEN_<LOGIN>` to any owner (the login in capitals, every character outside A-Z and 0-9 an underscore: `DMCockpit` gives `SDO_GITHUB_TOKEN_DMCOCKPIT`; it wins over `SDO_GITHUB_TOKEN` for the first owner as well). An owner without a token is read for public repositories only. Repositories are shown as `owner / name` once there is more than one owner. One owner's failure (token refused, rate limit, timeout) never stops the others: that owner gets its own notice and keeps its last data. When a fine-grained token expires in 14 days or less, the Projects page says so quietly ("Token of DMCockpit expires 20 Dec 2026"); there is no alert for it.
 
 On your PC (PowerShell), to get the code onto `main` and try it without a token (public repositories only; set a password first as under "Run locally"):
 
 ```
-cd D:\Projects\SmartDevOps; git switch main; git merge --no-ff unit/proj-1; python -m unittest discover -s tests; git push origin main
-cd server; $env:SDO_DATA_DIR="$PWD\..\.localdata"; $env:SDO_WEB_DIR="..\web"; $env:SDO_SECURE_COOKIE="0"; $env:SDO_GITHUB_OWNER="your-github-login"; python -m smartdevops serve
+cd D:\Projects\SmartDevOps; git switch main; git merge --no-ff unit/proj-2; python -m unittest discover -s tests; git push origin main
+cd server; $env:SDO_DATA_DIR="$PWD\..\.localdata"; $env:SDO_WEB_DIR="..\web"; $env:SDO_SECURE_COOKIE="0"; $env:SDO_GITHUB_OWNER="your-github-login,your-organization"; python -m smartdevops serve
 ```
 
-For private repositories, make a **fine-grained token** on github.com (Settings, Developer settings, Personal access tokens, Fine-grained tokens): only the repositories to show, Repository permissions Contents = Read-only and Metadata = Read-only, nothing else. Keep it out of chats, files in the repository and your PC's history; it goes only into the Pi's settings file.
+For private repositories, make a **fine-grained token** on github.com (Settings, Developer settings, Personal access tokens, Fine-grained tokens) **once per owner**: choose the owner as "Resource owner" (your account, or the organization), only the repositories to show, Repository permissions Contents = Read-only and Metadata = Read-only, nothing else, and note the expiry date. An organization may need one of its owners to approve the token first (the organization's settings, Personal access tokens). A classic token cannot be limited to read-only and is not used. Keep it out of chats, files in the repository and your PC's history; it goes only into the Pi's settings file.
 
 On the Pi (bash), after `git pull` in the checkout:
 
 ```
-sudo nano /etc/smartdevops/smartdevops.env      # add SDO_GITHUB_OWNER=<your login>, SDO_GITHUB_TOKEN=<the token>, optionally SDO_GITHUB_DENY=name1,name2
+sudo nano /etc/smartdevops/smartdevops.env      # add SDO_GITHUB_OWNER=<your login>,<organization>  SDO_GITHUB_TOKEN=<token of the first owner>  SDO_GITHUB_TOKEN_<ORGANIZATION>=<token of the organization>  optionally SDO_GITHUB_DENY=name1,<owner>/name2
 sudo bash deploy/install.sh
 sudo systemctl restart smartdevops
 sudo journalctl -u smartdevops -n 20 --no-pager  # no token appears in the log
 ```
 
-The first reading happens a minute after the start; Refresh asks for one. `SDO_GITHUB_INTERVAL` (default 900, at least 300) changes the pace. Without `SDO_GITHUB_OWNER` the pages say "Projects off: no GitHub owner set". A wrong token shows "GitHub does not accept the token" with its guide; the rate limit shows "GitHub rate limit, resets HH:MM".
+The store is migrated (0007) when the service starts: the project cache is emptied and filled again by the first reading. The first reading happens a minute after the start; Refresh asks for one. `SDO_GITHUB_INTERVAL` (default 900, at least 300) changes the pace. Without `SDO_GITHUB_OWNER` the pages say "Projects off: no GitHub owner set". A wrong token shows "GitHub does not accept the token" with its guide (with several owners the notice names the owner and the setting to renew, for example `SDO_GITHUB_TOKEN_DMCOCKPIT`); the rate limit shows "GitHub rate limit, resets HH:MM". `SDO_GITHUB_DENY` takes `name` (hides it under every owner) or `owner/name` (one owner), in any case.
 
 The app binds to 127.0.0.1 and is published to the tailnet with `tailscale serve` (never `funnel`). It runs as the system user `smartdevops`, without root and without a login shell.
 

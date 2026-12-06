@@ -35,9 +35,12 @@ class Config:
     alert_summary: str = "07:00"
     alert_quiet: str = "23:00-07:00"
     alert_max_per_day: int = 6
-    # PROJ-1 (D134, D135): the owner's GitHub account, an optional read-only token (never shown or logged), hidden repositories
-    github_owner: str = ""
-    github_token: str = field(default="", repr=False)
+    # PROJ-1/PROJ-2 (D134, D135, D141): the GitHub owners (accounts and organizations), one optional read-only token per
+    # owner as (login, token) pairs (never shown or logged), the setting that holds each token (a name, not a secret),
+    # hidden repositories (`name` or `owner/name`)
+    github_owners: tuple[str, ...] = ()
+    github_tokens: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    github_token_names: tuple[tuple[str, str], ...] = ()
     github_deny: tuple[str, ...] = ()
     github_interval: int = 900
 
@@ -49,6 +52,11 @@ class Config:
     def ports_request(self) -> Path:
         """Touched by the app on Refresh; a root .path unit starts the ports helper (D24)."""
         return self.data_dir / "ports.request"
+
+
+def token_setting(login: str) -> str:
+    """The setting that holds the token of one GitHub owner: SDO_GITHUB_TOKEN_ and the login upper-cased, every other character an underscore."""
+    return "SDO_GITHUB_TOKEN_" + re.sub(r"[^A-Z0-9]", "_", login.upper())
 
 
 def _int(env: dict, key: str, default: int) -> int:
@@ -101,14 +109,39 @@ def load(env: dict | None = None) -> Config:
                 raise ConfigError("%s must look like %s" % (env_key, "07:00" if kw_key == "alert_summary" else "23:00-07:00 (or empty for none)"))
             kw[kw_key] = value
     kw["alert_max_per_day"] = max(1, _int(env, "SDO_ALERT_MAX_PER_DAY", 6))
-    owner = env.get("SDO_GITHUB_OWNER", "").strip()
-    if owner and not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", owner):
-        raise ConfigError("SDO_GITHUB_OWNER must be a GitHub account name")
-    kw["github_owner"] = owner
-    kw["github_token"] = env.get("SDO_GITHUB_TOKEN", "").strip()
+    owners: list[str] = []
+    for part in env.get("SDO_GITHUB_OWNER", "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,38})", part):
+            raise ConfigError("SDO_GITHUB_OWNER must be GitHub account or organization names separated by commas")
+        if part.lower() not in (o.lower() for o in owners):
+            owners.append(part)
+    by_setting: dict[str, str] = {}
+    for login in owners:
+        name = token_setting(login)
+        if name in by_setting:
+            raise ConfigError("SDO_GITHUB_OWNER: %s and %s would both use the setting %s; one of them cannot have its own token"
+                              % (by_setting[name], login, name))
+        by_setting[name] = login
+    tokens, names = [], []
+    for i, login in enumerate(owners):
+        own = token_setting(login)
+        token = env.get(own, "").strip()
+        setting = own
+        if not token and i == 0:                      # SDO_GITHUB_TOKEN belongs to the first owner; a per-owner setting wins
+            token = env.get("SDO_GITHUB_TOKEN", "").strip()
+            setting = "SDO_GITHUB_TOKEN"
+        names.append((login, setting))
+        if token:
+            tokens.append((login, token))
+    kw["github_owners"] = tuple(owners)
+    kw["github_tokens"] = tuple(tokens)
+    kw["github_token_names"] = tuple(names)
     deny = [n.strip() for n in env.get("SDO_GITHUB_DENY", "").split(",") if n.strip()]
-    if any(not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", n) for n in deny):
-        raise ConfigError("SDO_GITHUB_DENY must be repository names separated by commas")
+    if any(not re.fullmatch(r"(?:[A-Za-z0-9](?:[A-Za-z0-9_-]{0,38})/)?[A-Za-z0-9._-]{1,100}", n) for n in deny):
+        raise ConfigError("SDO_GITHUB_DENY must be repository names (name or owner/name) separated by commas")
     kw["github_deny"] = tuple(deny)
     kw["github_interval"] = max(300, _int(env, "SDO_GITHUB_INTERVAL", 900))
     web = env.get("SDO_WEB_DIR", "").strip()

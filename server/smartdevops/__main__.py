@@ -217,7 +217,8 @@ def build_app(config, collector=None, services=None, databases=None, apps=None, 
 
 def make_projects(config, store):
     from . import projects
-    return projects.Reader(store, owner=config.github_owner, token=config.github_token, deny=config.github_deny,
+    return projects.Reader(store, owners=config.github_owners, tokens=dict(config.github_tokens),
+                           token_names=dict(config.github_token_names), deny=config.github_deny,
                            interval=config.github_interval)
 
 

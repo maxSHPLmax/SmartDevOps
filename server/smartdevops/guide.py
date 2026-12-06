@@ -802,30 +802,43 @@ def proj_current(s):
               [say("Nothing to do. Use \"Copy prompt\" to continue from scratch.")])
 
 
+def _owner_token(s) -> tuple[str, str]:
+    """(who, setting): `the token of DMCockpit` and its setting, or the PROJ-1 words when the subject names no owner."""
+    owner, setting = s.get("owner"), s.get("setting") or "SDO_GITHUB_TOKEN"
+    return ("the token of %s" % owner if owner else "the token"), setting
+
+
 def proj_github_error(s):
     what = "the list of repositories" if not s.get("repo") else s["repo"]
+    if s.get("owner") and not s.get("repo"):
+        what = "the repositories of %s" % s["owner"]
     return _g("soon", "The project pages may be out of date until the next reading works.",
               "The board asked GitHub for %s and the answer was: %s." % (what, s.get("reason") or "an error"),
               "The board reads GitHub itself, every 15 minutes, and keeps what it read last time. A failed reading leaves the old data in place.",
-              [say("The short reason above says what went wrong: no network means the Pi cannot reach the internet; a timeout means GitHub was too slow.")],
+              [say("The short reason above says what went wrong: no network means the Pi cannot reach the internet; a timeout means GitHub was too slow; "
+                   "HTTP 404 for an owner means GitHub has no account or organization with that name (check SDO_GITHUB_OWNER).")],
               [say("Nothing to change if it was a one-off. The board tries again at the next reading; Refresh asks for one now.")])
 
 
 def proj_rate_limit(s):
+    who, setting = _owner_token(s)
     return _g("fine", "GitHub limits how often the board may ask. It waits and tries again by itself.",
-              "GitHub said the board used up the requests it allows per hour. It waits until %s." % (s.get("reset") or "the reset time"),
+              "GitHub said the board used up the requests it allows per hour for %s. It waits until %s. The other owners are still read." % (
+                  who if s.get("owner") else "its token", s.get("reset") or "the reset time"),
               "GitHub allows only a few requests an hour without a token and many more with one. Nothing is lost: what the board read earlier stays on the page.",
               [say("The page shows the time of the next try.")],
-              [say("If this happens often and no token is set, make a read-only token on GitHub and put it in SDO_GITHUB_TOKEN in the Pi's settings.")])
+              [say("If this happens often and no token is set, make a read-only token on GitHub and put it in %s in the Pi's settings." % setting)])
 
 
 def proj_token_rejected(s):
-    return _g("soon", "Private projects cannot be read until the token is replaced. Public ones still work.",
-              "GitHub answered HTTP 401 to the token in the Pi's settings: it does not accept the token.",
-              "HTTP 401 means GitHub does not know the token. It was typed wrongly, it expired or you revoked it.",
+    who, setting = _owner_token(s)
+    return _g("soon", "Private projects of %s cannot be read until the token is replaced. Public ones still work." % (s.get("owner") or "this owner"),
+              "GitHub answered HTTP 401 to %s in the Pi's settings (%s): it does not accept the token." % (who, setting),
+              "HTTP 401 means GitHub does not know the token. It was typed wrongly, it expired or you revoked it. The other owners are still read.",
               [say("On GitHub, open Settings, Developer settings, Fine-grained tokens and look at the token's expiry date.")],
-              [say("Make a new fine-grained token (Contents: read, Metadata: read, only your repositories), put it in SDO_GITHUB_TOKEN in "
-                   "/etc/smartdevops/smartdevops.env on the Pi, and restart the board.")])
+              [say("Make a new fine-grained token (Contents: read, Metadata: read; its resource owner must be %s and it may need an owner of an "
+                   "organization to approve it), put it in %s in /etc/smartdevops/smartdevops.env on the Pi, and restart the board."
+                   % (s.get("owner") or "the same owner as before", setting))])
 
 
 GUIDES: dict[str, Callable[[dict], dict]] = {

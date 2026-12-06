@@ -40,6 +40,35 @@ class FrontEndTests(unittest.TestCase):
                 r = subprocess.run([node, "--check", str(copy)], capture_output=True, text=True, timeout=30)
                 self.assertEqual(r.returncode, 0, "%s does not parse: %s" % (p.name, r.stderr[-300:]))
 
+    def test_groups_cover_every_page_once(self):
+        """NAV-1: every page of the registry is in exactly one group; no group lists a missing page
+        (the Projects pages arrive in PROJ-1 and are the only allowed gap)."""
+        reg = (WEB / "pages.js").read_text(encoding="utf-8")
+        body = reg.split("export const pages = {", 1)[1].split("};", 1)[0]
+        pages = set(re.findall(r"^\s*(\w+),?\s*$", body, flags=re.M))
+        self.assertIn("overview", pages)
+        self.assertNotIn("more", pages)
+        text = (WEB / "groups.js").read_text(encoding="utf-8")
+        groups = re.findall(r"id: '(\w+)'.*?pages: \[([^\]]*)\]", text)
+        self.assertEqual([g for g, _ in groups], ["infra", "projects", "alerts", "docs"])
+        seen = []
+        for gid, raw in groups:
+            names = re.findall(r"'(\w+)'", raw)
+            for n in names:
+                if gid != "projects":
+                    self.assertIn(n, pages, "group %s lists missing page %s" % (gid, n))
+            seen += names
+        self.assertEqual(len(seen), len(set(seen)), "a page is in two groups")
+        self.assertEqual(pages - set(seen), set(), "page without a group: %s" % (pages - set(seen)))
+
+    def test_shell_has_no_old_menu(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        for old in ("hide-s", "only-s", "#/more", "logs-badge"):
+            self.assertNotIn(old, html)
+        self.assertIn('aria-label="Sections"', html)
+        self.assertIn('aria-label="Pages"', html)
+        self.assertNotIn("only-s", (WEB / "app.css").read_text(encoding="utf-8"))
+
     def test_table_keeps_column_choice_per_table(self):
         text = (WEB / "table.js").read_text(encoding="utf-8")
         self.assertIn("sdo.cols.", text)
